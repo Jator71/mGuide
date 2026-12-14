@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fetchProviders } from "../providers.js";
+import { UserAgent } from "../useragents.js";
 import { getChannels, isSelected, readChannelCache, selectionSet } from "./channels.js";
 import { listOutputFiles, loadStatus, mergedName, runGuide, saveStatus, type RunStatus } from "./runner.js";
 import {
@@ -165,7 +166,9 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         const country = (url.searchParams.get("country") ?? "USA").trim().toUpperCase();
         if (!postalCode) return fail("Enter a ZIP / postal code");
         try {
-            return json(await fetchProviders({ country, postalCode, userAgent: process.env["USER_AGENT"] }));
+            return json(
+                await fetchProviders({ country, postalCode, userAgent: process.env["USER_AGENT"] || UserAgent }),
+            );
         } catch (error) {
             return fail(error instanceof Error ? error.message : String(error), 502);
         }

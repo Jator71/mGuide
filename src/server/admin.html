@@ -469,21 +469,23 @@
                         panel.root.remove();
                         panels.delete(id);
                     }
+                $(".empty", container)?.remove();
                 for (const lineup of state.settings.lineups) {
                     let panel = panels.get(lineup.id);
                     if (!panel) {
                         panel = makePanel(lineup);
                         panels.set(lineup.id, panel);
                     }
-                    container.append(panel.root);
+                    // Only insert new panels: moving an existing one resets its grid's scroll position.
+                    if (panel.root.parentNode !== container) container.append(panel.root);
                     panel.update(
                         lineup,
                         state.lineups.find((l) => l.id === lineup.id),
                     );
                 }
                 if (!state.settings.lineups.length)
-                    container.replaceChildren(
-                        el("p", { className: "muted", textContent: "No lineups yet. Add one below." }),
+                    container.append(
+                        el("p", { className: "muted empty", textContent: "No lineups yet. Add one below." }),
                     );
 
                 const log = $("#log");
