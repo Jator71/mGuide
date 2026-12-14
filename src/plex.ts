@@ -6,6 +6,7 @@
  * data, so XMLTV building and merging work unchanged.
  */
 import { randomUUID } from "node:crypto";
+import { pickArtwork, type Artwork } from "./artwork.js";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
 
@@ -67,6 +68,8 @@ interface PlexMetadata {
     index?: number;
     thumb?: string;
     grandparentThumb?: string;
+    art?: string;
+    grandparentArt?: string;
     Genre?: { tag: string }[];
     Media?: PlexMedia[];
 }
@@ -193,7 +196,11 @@ function toIso(unixSeconds: number): string {
 }
 
 /** Converts one Plex grid response into events, joining back-to-back airings of the same item. */
-export function plexMetadataToEvents(metadata: PlexMetadata[], channel: PlexChannel): Event[] {
+export function plexMetadataToEvents(
+    metadata: PlexMetadata[],
+    channel: PlexChannel,
+    artwork: Artwork = "auto",
+): Event[] {
     const events: Event[] = [];
 
     for (const item of metadata) {
@@ -225,7 +232,20 @@ export function plexMetadataToEvents(metadata: PlexMetadata[], channel: PlexChan
                 duration: Math.round((segment.endsAt - segment.beginsAt) / 60).toString(),
                 startTime: toIso(segment.beginsAt),
                 endTime: toIso(segment.endsAt),
-                thumbnail: item.thumb || item.grandparentThumb || null,
+                thumbnail: pickArtwork(
+                    isMovie
+                        ? [
+                              { url: item.thumb, shape: "portrait" },
+                              { url: item.art, shape: "landscape" },
+                          ]
+                        : [
+                              { url: item.thumb, shape: "landscape" },
+                              { url: item.grandparentThumb, shape: "portrait" },
+                              { url: item.grandparentArt, shape: "landscape" },
+                              { url: item.art, shape: "landscape" },
+                          ],
+                    artwork,
+                ),
                 channelNo: "",
                 seriesId: "",
                 rating: item.contentRating || null,
@@ -308,7 +328,7 @@ export async function getPlexListings(config: ListingConfig, now = new Date()): 
             for (const date of dates) {
                 try {
                     const metadata = await fetchChannelGrid(token, plexChannel, date);
-                    for (const event of plexMetadataToEvents(metadata, plexChannel)) {
+                    for (const event of plexMetadataToEvents(metadata, plexChannel, config.artwork)) {
                         if (!seen.has(event.startTime)) {
                             seen.add(event.startTime);
                             events.push(event);

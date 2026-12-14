@@ -79,6 +79,15 @@ describe("pluto", () => {
         expect(unmatched).toEqual(["Hidden"]);
     });
 
+    it("uses the poster when portrait artwork is wanted", () => {
+        const item = {
+            ...episodeTimeline,
+            episode: { ...episodeTimeline.episode, poster: { path: "https://img/poster.jpg" } },
+        };
+        expect(plutoTimelineToEvent(item, channels[1]!, "portrait")?.thumbnail).toBe("https://img/poster.jpg");
+        expect(plutoTimelineToEvent(item, channels[1]!, "landscape")?.thumbnail).toBe("https://img/csi.jpg");
+    });
+
     it("converts episodes and movies", () => {
         expect(plutoTimelineToEvent(episodeTimeline, channels[1]!)).toMatchObject({
             duration: "45",

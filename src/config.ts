@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import * as v from "valibot";
 import { parse } from "yaml";
 import { UserAgent } from "./useragents.js";
+import { artworkChoices, isArtwork, type Artwork } from "./artwork.js";
 import type { DedupeMode } from "./merge.js";
 
 const validCountries = [
@@ -106,6 +107,8 @@ export interface ListingConfig extends XmltvOptions {
     plexToken?: string;
     /** XMLTV file URL for source "xmltv". */
     url?: string;
+    /** Programme artwork shape: auto (source default), portrait (posters) or landscape (banners). */
+    artwork: Artwork;
     baseUrl: string;
     lineupId: string;
     headendId: string;
@@ -135,7 +138,8 @@ export interface RuntimeConfig {
     merge: MergeConfig;
 }
 
-type ListingConfigInput = Partial<Omit<ListingConfig, "headendId" | "device" | "source" | "channels">> & {
+type ListingConfigInput = Partial<Omit<ListingConfig, "headendId" | "device" | "source" | "channels" | "artwork">> & {
+    artwork?: string;
     headendId?: string;
     device?: string;
     source?: string;
@@ -204,6 +208,7 @@ const ListingInputSchema = v.strictObject({
     channels: ChannelListInputSchema,
     plexToken: OptionalStringInputSchema,
     url: OptionalStringInputSchema,
+    artwork: OptionalStringInputSchema,
     baseUrl: OptionalStringInputSchema,
     lineupId: OptionalStringInputSchema,
     headendId: OptionalStringInputSchema,
@@ -261,6 +266,12 @@ const ListingConfigSchema = v.pipe(
         ),
         plexToken: optionalStringConfigField(),
         url: optionalStringConfigField(),
+        artwork: v.pipe(
+            stringConfigField("auto"),
+            v.transform((value) => value.toLowerCase()),
+            v.check((value: string) => isArtwork(value), `artwork must be one of: ${artworkChoices.join(", ")}`),
+            v.transform((value) => value as Artwork),
+        ),
         baseUrl: stringConfigField(defaultBaseUrl),
         lineupId: v.optional(StringLikeSchema),
         headendId: optionalStringConfigField(),
@@ -449,6 +460,7 @@ function getGlobalEnvOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
             timespan: getEnvValue("TIMESPAN"),
+            artwork: getEnvValue("ARTWORK"),
             pref: getEnvValue("PREF"),
             timezone: getEnvValue("TZ"),
             userAgent: getEnvValue("USER_AGENT"),
@@ -467,6 +479,7 @@ function getGlobalCliOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
             timespan: getArgValue("timespan"),
+            artwork: getArgValue("artwork"),
             pref: getArgValue("pref"),
             timezone: getArgValue("timezone"),
             userAgent: getArgValue("userAgent"),

@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { applyGracenoteArtwork } from "./artwork.js";
 import { getTVListingsWithLookup, type GridApiResponse } from "./tvlistings.js";
 import { filterChannels, formatChannelList } from "./channelfilter.js";
 import { fetchPlexChannels, getPlexListings, getPlexToken } from "./plex.js";
@@ -28,6 +29,8 @@ Options:
 --url=URL               XMLTV file to read for --source=xmltv
 --plexToken=TOKEN       Plex token for --source=plex (default: anonymous token)
 --timespan=NUM          Timespan in hours (up to 360 = 15 days, default: 72)
+--artwork=SHAPE         Programme art: auto (default), portrait (posters) or landscape (banners);
+                        falls back to whatever the source has
 --pref=LIST             Gracenote grid "pref" value (default: 16,128)
 --country=CON           Country code (default: USA)
 --postalCode=ZIP        Postal code (default: -)
@@ -87,6 +90,7 @@ async function fetchListing(listing: ListingConfig): Promise<GridApiResponse> {
 
     const data = await getTVListingsWithLookup(listing);
     const { data: filtered, unmatched } = filterChannels(data, listing.channels);
+    await applyGracenoteArtwork(filtered, listing.artwork);
     if (unmatched.length > 0) {
         console.warn(`Channels not found in this lineup (check --listChannels): ${unmatched.join(", ")}`);
     }

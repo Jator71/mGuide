@@ -1,6 +1,7 @@
 /**
  * Settings for the web admin, kept as JSON in the data volume.
  */
+import { isArtwork, type Artwork } from "../artwork.js";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -51,6 +52,8 @@ export interface Settings {
     refreshHours: number;
     days: number;
     timezone: string;
+    /** Programme artwork shape: auto, portrait or landscape. */
+    artwork: Artwork;
     lineups: Lineup[];
 }
 
@@ -77,6 +80,7 @@ export function defaultSettings(): Settings {
         refreshHours: 12,
         days: 7,
         timezone: process.env["TZ"] || "America/New_York",
+        artwork: "auto",
         lineups: [],
     };
 }
@@ -120,6 +124,7 @@ export function cleanSettings(input: Partial<Settings>): Settings {
         refreshHours: nearest(input.refreshHours, refreshChoices, defaults.refreshHours),
         days: nearest(input.days, dayChoices, defaults.days),
         timezone: (input.timezone || defaults.timezone).toString(),
+        artwork: isArtwork(input.artwork) ? input.artwork : defaults.artwork,
         lineups: (input.lineups ?? []).map(cleanLineup),
     };
 }

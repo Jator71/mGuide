@@ -4,6 +4,7 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { artworkChoices } from "../artwork.js";
 import { fetchProviders } from "../providers.js";
 import { UserAgent } from "../useragents.js";
 import { getChannels, isSelected, readChannelCache, selectionSet } from "./channels.js";
@@ -140,7 +141,7 @@ function publicState() {
         version: MXML_VERSION,
         update: updateInfo(),
         settings,
-        choices: { refreshHours: refreshChoices, days: dayChoices },
+        choices: { refreshHours: refreshChoices, days: dayChoices, artwork: artworkChoices },
         sources: sourceLabels,
         status: { ...status, nextRun: nextRunAt().toISOString() },
         files: listOutputFiles(),
@@ -197,6 +198,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             ...settings,
             refreshHours: input.refreshHours ?? settings.refreshHours,
             days: input.days ?? settings.days,
+            artwork: input.artwork ?? settings.artwork,
         });
         return json(publicState());
     }

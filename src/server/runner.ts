@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { applyGracenoteArtwork } from "../artwork.js";
 import { gzipSync } from "node:zlib";
 import { filterChannels } from "../channelfilter.js";
 import { getPlexListings } from "../plex.js";
@@ -104,6 +105,7 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
         timespan: String(settings.days * 24),
         timezone: settings.timezone,
         channels: lineup.selected,
+        artwork: settings.artwork,
     });
     if (config.source === "plex") return getPlexListings(config);
     if (config.source === "pluto") return getPlutoListings(config);
@@ -111,6 +113,7 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
 
     const data = await getTVListingsWithLookup(config);
     const { data: filtered, unmatched } = filterChannels(data, config.channels);
+    await applyGracenoteArtwork(filtered, config.artwork, { cacheFile: join(dataDir, "cache", "artwork.json") });
     if (unmatched.length > 0) {
         console.warn(`${lineup.name}: channels not in this lineup any more: ${unmatched.join(", ")}`);
     }
@@ -197,6 +200,8 @@ export function lineupSignature(lineup: Lineup, settings: Settings): string {
         lineup.url ?? "",
         [...lineup.selected].sort(),
         settings.days,
+        // Only part of the signature when set, so existing caches aren't all invalidated on upgrade.
+        ...(settings.artwork && settings.artwork !== "auto" ? [settings.artwork] : []),
     ]);
 }
 
