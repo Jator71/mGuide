@@ -12,6 +12,36 @@ See the [Wiki](https://github.com/JCBird1012/zap2xml/wiki) for guides on [Instal
 
 Need help? See [Finding a lineup](https://github.com/JCBird1012/zap2xml/wiki/Finding-a-Lineup-ID) or [Dish and DirecTV lineups](https://github.com/JCBird1012/zap2xml/wiki/US-Dish-Directv-Lineups), or drop a line in the [Discussions](https://github.com/JCBird1012/zap2xml/discussions).
 
+## Web admin in Docker (port 7171)
+
+The Docker image now starts a small web admin by default. It builds the guide on a
+schedule and serves the files over HTTP, so Dispatcharr (or Plex, Jellyfin, Channels)
+can download them.
+
+```sh
+git clone https://github.com/Jator71/zap2xml.git && cd zap2xml
+docker compose up -d --build
+```
+
+Open `http://<server-ip>:7171/` and:
+
+- **Schedule**: refresh every 1, 3, 6, 12 or 24 hours, and pull 1, 3, 7 or 14 days of guide data.
+- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Plex free channels, or Pluto TV.
+- **Lineups**: open one to see its channels (name, number, Gracenote ID, key/call sign) and tick
+  the ones to include. Lineups with nothing ticked are skipped.
+- **Build guide now** runs a build right away; otherwise it follows the schedule.
+
+Each build writes `guide.xml` and `guide.xml.gz` (all lineups merged) plus one file per lineup:
+
+- `http://<server-ip>:7171/xmltv/guide.xml.gz` (use this in Dispatcharr)
+- `http://<server-ip>:7171/xmltv/guide.xml`
+
+Settings, channel lists and guide files are kept in the `/data` volume (`./data` in the
+compose file). To start from an existing YAML config, copy it to `./data/streaming.yml`
+before the first start and its lineups and channel lists are imported. Set
+`ADMIN_PASSWORD` to password-protect the admin page (the `/xmltv/` files stay open), and
+`ADMIN=false` to get the old command-line loop instead of the admin.
+
 ## Finding the exact lineup IDs Gracenote uses
 
 Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:

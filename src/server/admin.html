@@ -1,0 +1,760 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>zap2xml admin</title>
+        <style>
+            :root {
+                --bg: #f6f7f9;
+                --card: #fff;
+                --text: #1c1f24;
+                --muted: #646b76;
+                --line: #dfe2e7;
+                --accent: #2563eb;
+                --accent-text: #fff;
+                --ok: #15803d;
+                --bad: #b91c1c;
+                --warn: #a16207;
+                --row: #f1f4f9;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --bg: #111318;
+                    --card: #1a1d24;
+                    --text: #e6e8ec;
+                    --muted: #9aa1ad;
+                    --line: #2c313b;
+                    --accent: #4c8dff;
+                    --accent-text: #fff;
+                    --ok: #4ade80;
+                    --bad: #f87171;
+                    --warn: #facc15;
+                    --row: #20242c;
+                }
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font:
+                    14px/1.45 system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    sans-serif;
+            }
+            header {
+                padding: 18px 24px;
+                border-bottom: 1px solid var(--line);
+                background: var(--card);
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+            header h1 {
+                font-size: 18px;
+                margin: 0;
+            }
+            main {
+                max-width: 1100px;
+                margin: 0 auto;
+                padding: 20px 16px 60px;
+                display: grid;
+                gap: 16px;
+            }
+            .card {
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 16px 18px;
+            }
+            .card h2 {
+                font-size: 15px;
+                margin: 0 0 12px;
+            }
+            .row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                align-items: center;
+            }
+            .grid2 {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+                gap: 12px;
+            }
+            label {
+                color: var(--muted);
+                font-size: 12px;
+                display: grid;
+                gap: 4px;
+            }
+            input,
+            select {
+                font: inherit;
+                color: var(--text);
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 6px 8px;
+            }
+            button {
+                font: inherit;
+                border: 1px solid var(--line);
+                background: var(--card);
+                color: var(--text);
+                border-radius: 6px;
+                padding: 6px 12px;
+                cursor: pointer;
+            }
+            button.primary {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-text);
+            }
+            button.danger {
+                color: var(--bad);
+            }
+            button:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            .muted {
+                color: var(--muted);
+            }
+            .ok {
+                color: var(--ok);
+            }
+            .bad {
+                color: var(--bad);
+            }
+            .warn {
+                color: var(--warn);
+            }
+            .pill {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 99px;
+                border: 1px solid var(--line);
+                color: var(--muted);
+            }
+            code.url {
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 13px;
+                word-break: break-all;
+            }
+            details.lineup {
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                margin-top: 10px;
+            }
+            details.lineup > summary {
+                list-style: none;
+                cursor: pointer;
+                padding: 10px 12px;
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+            details.lineup > summary::-webkit-details-marker {
+                display: none;
+            }
+            details.lineup > summary .name {
+                font-weight: 600;
+            }
+            details.lineup > summary::before {
+                content: "▸";
+                color: var(--muted);
+            }
+            details.lineup[open] > summary::before {
+                content: "▾";
+            }
+            .lineup-body {
+                padding: 0 12px 12px;
+            }
+            .tablewrap {
+                max-height: 520px;
+                overflow: auto;
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                margin-top: 10px;
+            }
+            table {
+                border-collapse: collapse;
+                width: 100%;
+            }
+            th,
+            td {
+                text-align: left;
+                padding: 5px 10px;
+                border-bottom: 1px solid var(--line);
+                white-space: nowrap;
+            }
+            th {
+                position: sticky;
+                top: 0;
+                background: var(--card);
+                font-size: 12px;
+                color: var(--muted);
+                z-index: 1;
+            }
+            tbody tr:hover {
+                background: var(--row);
+            }
+            td.check,
+            th.check {
+                width: 34px;
+                text-align: center;
+            }
+            td.num {
+                font-variant-numeric: tabular-nums;
+            }
+            pre.log {
+                max-height: 260px;
+                overflow: auto;
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 8px;
+                font-size: 12px;
+                margin: 0;
+                white-space: pre-wrap;
+            }
+            .providers {
+                margin-top: 10px;
+            }
+            .hidden {
+                display: none !important;
+            }
+            .dirty {
+                color: var(--warn);
+                font-size: 12px;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>zap2xml guide admin</h1>
+            <span id="runPill" class="pill">loading…</span>
+        </header>
+        <main>
+            <section class="card">
+                <h2>Guide files</h2>
+                <div class="grid2">
+                    <div>
+                        <div class="muted" style="margin-bottom: 6px">
+                            Use this in Dispatcharr (EPG source, XMLTV URL):
+                        </div>
+                        <code class="url" id="mainUrl"></code>
+                        <div style="margin-top: 6px">
+                            <span class="muted">Uncompressed:</span> <a id="mainUrlXml" href="#"></a>
+                        </div>
+                    </div>
+                    <div>
+                        <div id="lastRun" class="muted"></div>
+                        <div id="nextRun" class="muted"></div>
+                        <div id="lastMsg" style="margin-top: 6px"></div>
+                        <div class="row" style="margin-top: 10px">
+                            <button class="primary" id="runNow">Build guide now</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="fileList" class="muted" style="margin-top: 12px; font-size: 12px"></div>
+            </section>
+
+            <section class="card">
+                <h2>Schedule</h2>
+                <div class="row">
+                    <label
+                        >Refresh every
+                        <select id="refreshHours"></select
+                    ></label>
+                    <label
+                        >Days of guide data
+                        <select id="days"></select
+                    ></label>
+                    <button id="saveSchedule" style="align-self: end">Save</button>
+                    <span id="scheduleSaved" class="ok hidden" style="align-self: end">Saved</span>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Lineups</h2>
+                <div class="muted">
+                    Open a lineup to tick the channels that go into the guide. Lineups with no ticked channels are
+                    skipped.
+                </div>
+                <div id="lineups"></div>
+            </section>
+
+            <section class="card">
+                <h2>Add a lineup</h2>
+                <div class="row">
+                    <label
+                        >Source
+                        <select id="newSource">
+                            <option value="gracenote">Gracenote (cable, satellite, antenna)</option>
+                            <option value="plex">Plex free channels</option>
+                            <option value="pluto">Pluto TV</option>
+                        </select>
+                    </label>
+                    <label>Name <input id="newName" placeholder="e.g. DirecTV channels" /></label>
+                </div>
+                <div id="gracenoteFields" style="margin-top: 12px">
+                    <div class="row">
+                        <label>Country <input id="newCountry" value="USA" size="5" /></label>
+                        <label>ZIP / postal code <input id="newZip" size="8" /></label>
+                        <button id="findLineups" style="align-self: end">Find lineups for this ZIP</button>
+                    </div>
+                    <div id="providers" class="providers"></div>
+                    <div class="row" style="margin-top: 10px">
+                        <label>Lineup ID <input id="newLineupId" placeholder="USA-DITV-DEFAULT" size="22" /></label>
+                        <label>Headend ID <input id="newHeadendId" placeholder="(auto)" size="10" /></label>
+                        <label>Device <input id="newDevice" placeholder="(auto)" size="4" /></label>
+                    </div>
+                    <div class="muted" style="font-size: 12px; margin-top: 6px">
+                        For antenna (OTA) channels, pick the "Antenna" row or use lineup ID USA-OTA plus your ZIP.
+                    </div>
+                </div>
+                <div class="row" style="margin-top: 12px">
+                    <button class="primary" id="addLineup">Add lineup</button><span id="addMsg" class="bad"></span>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Activity</h2>
+                <pre class="log" id="log"></pre>
+            </section>
+        </main>
+
+        <template id="lineupTpl">
+            <details class="lineup">
+                <summary>
+                    <span class="name"></span>
+                    <span class="pill source"></span>
+                    <span class="pill count"></span>
+                    <span class="muted detail" style="font-size: 12px"></span>
+                </summary>
+                <div class="lineup-body">
+                    <div class="row">
+                        <label
+                            style="
+                                flex-direction: row;
+                                display: flex;
+                                align-items: center;
+                                gap: 6px;
+                                color: var(--text);
+                                font-size: 14px;
+                            "
+                            ><input type="checkbox" class="enabled" /> Include in guide</label
+                        >
+                        <label>Name <input class="rename" size="24" /></label>
+                        <button class="refresh">Reload channel list</button>
+                        <button class="danger remove">Delete lineup</button>
+                    </div>
+                    <div class="row" style="margin-top: 10px">
+                        <input class="search" placeholder="Filter by name, number, ID or key" size="34" />
+                        <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
+                            ><input type="checkbox" class="onlyTicked" /> Only ticked</label
+                        >
+                        <button class="tickAll">Tick all shown</button>
+                        <button class="untickAll">Untick all shown</button>
+                        <button class="primary save">Save channels</button>
+                        <span class="dirty hidden">Unsaved changes</span>
+                        <span class="status muted"></span>
+                    </div>
+                    <div class="tablewrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th class="check"></th>
+                                    <th>Channel name</th>
+                                    <th>Number</th>
+                                    <th>Gracenote ID</th>
+                                    <th>Key</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
+        </template>
+
+        <script>
+            const $ = (sel, root = document) => root.querySelector(sel);
+            const el = (tag, props = {}, ...children) => {
+                const node = Object.assign(document.createElement(tag), props);
+                for (const child of children) node.append(child);
+                return node;
+            };
+            async function api(path, options = {}) {
+                const res = await fetch("/api/" + path, {
+                    ...options,
+                    headers: { "Content-Type": "application/json" },
+                    body: options.body ? JSON.stringify(options.body) : undefined,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || res.statusText);
+                return data;
+            }
+            const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
+            const sourceLabel = { gracenote: "Gracenote", plex: "Plex", pluto: "Pluto TV" };
+
+            let state = null;
+            const panels = new Map(); // lineup id -> panel controller
+
+            function renderState(next) {
+                state = next;
+                const s = state.status;
+                const base = location.origin;
+                $("#mainUrl").textContent = `${base}/xmltv/${state.mergedName}.xml.gz`;
+                $("#mainUrlXml").textContent = `${base}/xmltv/${state.mergedName}.xml`;
+                $("#mainUrlXml").href = `/xmltv/${state.mergedName}.xml`;
+                $("#runPill").textContent = s.running
+                    ? "building guide…"
+                    : s.lastOk
+                      ? "last run OK"
+                      : s.lastEnd
+                        ? "last run had problems"
+                        : "not run yet";
+                $("#runPill").className = "pill " + (s.running ? "warn" : s.lastOk ? "ok" : s.lastEnd ? "bad" : "");
+                $("#runNow").disabled = s.running;
+                $("#lastRun").textContent = `Last run: ${fmt(s.lastEnd || s.lastStart)}`;
+                $("#nextRun").textContent = s.running ? "Running now" : `Next run: ${fmt(s.nextRun)}`;
+                $("#lastMsg").textContent = s.lastMessage || "";
+                $("#lastMsg").className = s.lastOk ? "ok" : "bad";
+                const errors = (s.results || []).filter((r) => r.error);
+                for (const r of errors)
+                    $("#lastMsg").append(el("div", { className: "bad", textContent: `${r.name}: ${r.error}` }));
+
+                const files = state.files;
+                const fileList = $("#fileList");
+                fileList.replaceChildren(files.length ? "Files: " : "No guide files yet.");
+                files.forEach((f, i) => {
+                    fileList.append(
+                        el("a", { href: `/xmltv/${f.name}`, textContent: f.name }),
+                        ` (${(f.size / 1024).toFixed(0)} KB)`,
+                    );
+                    if (i < files.length - 1) fileList.append(" · ");
+                });
+
+                for (const [id, choices] of [
+                    ["refreshHours", state.choices.refreshHours],
+                    ["days", state.choices.days],
+                ]) {
+                    const select = $("#" + id);
+                    if (!select.options.length) {
+                        for (const c of choices) {
+                            const label =
+                                id === "days" ? `${c} day${c > 1 ? "s" : ""}` : `${c} hour${c > 1 ? "s" : ""}`;
+                            select.append(el("option", { value: c, textContent: label }));
+                        }
+                        select.value = state.settings[id];
+                    }
+                }
+
+                // Lineup panels: keep existing ones (and their unsaved ticks), add/remove as needed.
+                const container = $("#lineups");
+                const ids = new Set(state.settings.lineups.map((l) => l.id));
+                for (const [id, panel] of panels)
+                    if (!ids.has(id)) {
+                        panel.root.remove();
+                        panels.delete(id);
+                    }
+                for (const lineup of state.settings.lineups) {
+                    let panel = panels.get(lineup.id);
+                    if (!panel) {
+                        panel = makePanel(lineup);
+                        panels.set(lineup.id, panel);
+                    }
+                    container.append(panel.root);
+                    panel.update(
+                        lineup,
+                        state.lineups.find((l) => l.id === lineup.id),
+                    );
+                }
+                if (!state.settings.lineups.length)
+                    container.replaceChildren(
+                        el("p", { className: "muted", textContent: "No lineups yet. Add one below." }),
+                    );
+
+                const log = $("#log");
+                const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+                log.textContent = state.log.join("\n");
+                if (atBottom) log.scrollTop = log.scrollHeight;
+            }
+
+            function makePanel(lineup) {
+                const root = $("#lineupTpl").content.firstElementChild.cloneNode(true);
+                const tbody = $("tbody", root);
+                let rows = null; // [{...row, selected}]
+                let dirty = false;
+                let current = lineup;
+
+                const setDirty = (value) => {
+                    dirty = value;
+                    $(".dirty", root).classList.toggle("hidden", !value);
+                };
+                const setStatus = (text, cls = "muted") => {
+                    const s = $(".status", root);
+                    s.textContent = text;
+                    s.className = "status " + cls;
+                };
+
+                function visibleRows() {
+                    const q = $(".search", root).value.trim().toLowerCase();
+                    const only = $(".onlyTicked", root).checked;
+                    return rows.filter(
+                        (r) =>
+                            (!only || r.selected) &&
+                            (!q ||
+                                [r.name, r.number, r.gracenoteId, r.key, r.id].some((v) =>
+                                    (v || "").toLowerCase().includes(q),
+                                )),
+                    );
+                }
+
+                function draw() {
+                    if (!rows) return;
+                    const frag = document.createDocumentFragment();
+                    for (const r of visibleRows()) {
+                        const box = el("input", { type: "checkbox", checked: r.selected });
+                        box.addEventListener("change", () => {
+                            r.selected = box.checked;
+                            setDirty(true);
+                            updateCount();
+                        });
+                        const tr = el(
+                            "tr",
+                            {},
+                            el("td", { className: "check" }, box),
+                            el("td", { textContent: r.name }),
+                            el("td", { className: "num", textContent: r.number }),
+                            el("td", { className: "num", textContent: r.gracenoteId }),
+                            el("td", { textContent: r.key }),
+                        );
+                        tr.addEventListener("click", (e) => {
+                            if (e.target !== box) {
+                                box.checked = !box.checked;
+                                box.dispatchEvent(new Event("change"));
+                            }
+                        });
+                        frag.append(tr);
+                    }
+                    tbody.replaceChildren(frag);
+                    updateCount();
+                }
+
+                function updateCount(summary) {
+                    if (rows)
+                        $(".count", root).textContent =
+                            `${rows.filter((r) => r.selected).length} of ${rows.length} ticked`;
+                    else if (summary)
+                        $(".count", root).textContent =
+                            summary.total == null
+                                ? `${summary.ticked} ticked`
+                                : `${summary.ticked} of ${summary.total} ticked`;
+                }
+
+                async function load(refresh = false) {
+                    if (dirty && !confirm("Discard unsaved ticks?")) return;
+                    setStatus(refresh ? "Reloading channel list…" : "Loading channels…");
+                    tbody.replaceChildren();
+                    try {
+                        const data = await api(`lineups/${current.id}/channels${refresh ? "?refresh=1" : ""}`);
+                        rows = data.channels;
+                        setDirty(false);
+                        setStatus(`${rows.length} channels, list fetched ${fmt(data.fetchedAt)}`);
+                        draw();
+                    } catch (err) {
+                        setStatus("Could not load channels: " + err.message, "bad");
+                    }
+                }
+
+                root.addEventListener("toggle", () => {
+                    if (root.open && !rows) load();
+                });
+                $(".refresh", root).addEventListener("click", () => load(true));
+                $(".search", root).addEventListener("input", draw);
+                $(".onlyTicked", root).addEventListener("change", draw);
+                $(".tickAll", root).addEventListener("click", () => {
+                    visibleRows().forEach((r) => (r.selected = true));
+                    setDirty(true);
+                    draw();
+                });
+                $(".untickAll", root).addEventListener("click", () => {
+                    visibleRows().forEach((r) => (r.selected = false));
+                    setDirty(true);
+                    draw();
+                });
+                $(".save", root).addEventListener("click", async () => {
+                    if (!rows) return;
+                    try {
+                        renderState(
+                            await api(`lineups/${current.id}`, {
+                                method: "PUT",
+                                body: { selected: rows.filter((r) => r.selected).map((r) => r.id) },
+                            }),
+                        );
+                        setDirty(false);
+                        setStatus("Saved. The next guide build will use these channels.", "ok");
+                    } catch (err) {
+                        setStatus("Save failed: " + err.message, "bad");
+                    }
+                });
+                $(".enabled", root).addEventListener("change", async (e) => {
+                    renderState(
+                        await api(`lineups/${current.id}`, { method: "PUT", body: { enabled: e.target.checked } }),
+                    );
+                });
+                $(".rename", root).addEventListener("change", async (e) => {
+                    renderState(await api(`lineups/${current.id}`, { method: "PUT", body: { name: e.target.value } }));
+                });
+                $(".remove", root).addEventListener("click", async () => {
+                    if (!confirm(`Delete the lineup "${current.name}"?`)) return;
+                    renderState(await api(`lineups/${current.id}`, { method: "DELETE" }));
+                });
+
+                return {
+                    root,
+                    update(next, summary) {
+                        current = next;
+                        $(".name", root).textContent = next.name;
+                        $(".source", root).textContent = sourceLabel[next.source] || next.source;
+                        $(".detail", root).textContent =
+                            next.source === "gracenote"
+                                ? `${next.lineupId}${next.headendId ? " · headend " + next.headendId : ""}${next.device ? " · device " + next.device : ""}${next.postalCode && next.postalCode !== "-" ? " · " + next.postalCode : ""}`
+                                : "";
+                        if (!next.enabled) $(".detail", root).textContent += " (not included)";
+                        $(".enabled", root).checked = next.enabled;
+                        if (document.activeElement !== $(".rename", root)) $(".rename", root).value = next.name;
+                        if (!rows) updateCount(summary);
+                        else updateCount();
+                    },
+                };
+            }
+
+            async function refreshState() {
+                try {
+                    renderState(await api("state"));
+                } catch (err) {
+                    $("#runPill").textContent = "admin unreachable";
+                }
+            }
+
+            $("#runNow").addEventListener("click", async () => {
+                renderState(await api("run", { method: "POST" }));
+            });
+            $("#saveSchedule").addEventListener("click", async () => {
+                renderState(
+                    await api("settings", {
+                        method: "PUT",
+                        body: { refreshHours: Number($("#refreshHours").value), days: Number($("#days").value) },
+                    }),
+                );
+                $("#scheduleSaved").classList.remove("hidden");
+                setTimeout(() => $("#scheduleSaved").classList.add("hidden"), 2000);
+            });
+
+            $("#newSource").addEventListener("change", () => {
+                $("#gracenoteFields").classList.toggle("hidden", $("#newSource").value !== "gracenote");
+            });
+            $("#findLineups").addEventListener("click", async () => {
+                const box = $("#providers");
+                box.replaceChildren(el("span", { className: "muted", textContent: "Looking up lineups…" }));
+                try {
+                    const list = await api(
+                        `providers?country=${encodeURIComponent($("#newCountry").value)}&postalCode=${encodeURIComponent($("#newZip").value)}`,
+                    );
+                    const table = el(
+                        "table",
+                        {},
+                        el(
+                            "thead",
+                            {},
+                            el(
+                                "tr",
+                                {},
+                                ...["", "Provider", "Type", "Lineup ID", "Headend", "Device"].map((h) =>
+                                    el("th", { textContent: h }),
+                                ),
+                            ),
+                        ),
+                    );
+                    const tb = el("tbody");
+                    for (const p of list) {
+                        const use = el("button", { textContent: "Use" });
+                        use.addEventListener("click", () => {
+                            $("#newLineupId").value = p.lineupId;
+                            $("#newHeadendId").value = p.headendId;
+                            $("#newDevice").value = p.device || "-";
+                            if (!$("#newName").value) $("#newName").value = p.name;
+                        });
+                        tb.append(
+                            el(
+                                "tr",
+                                {},
+                                el("td", {}, use),
+                                el("td", { textContent: p.name }),
+                                el("td", { textContent: p.type }),
+                                el("td", { textContent: p.lineupId }),
+                                el("td", { textContent: p.headendId }),
+                                el("td", { textContent: p.device || "-" }),
+                            ),
+                        );
+                    }
+                    table.append(tb);
+                    box.replaceChildren(
+                        list.length
+                            ? el("div", { className: "tablewrap" }, table)
+                            : el("span", { className: "muted", textContent: "No lineups found for that ZIP." }),
+                    );
+                } catch (err) {
+                    box.replaceChildren(el("span", { className: "bad", textContent: err.message }));
+                }
+            });
+            $("#addLineup").addEventListener("click", async () => {
+                const source = $("#newSource").value;
+                const body = { source, name: $("#newName").value };
+                if (source === "gracenote") {
+                    Object.assign(body, {
+                        country: $("#newCountry").value,
+                        postalCode: $("#newZip").value,
+                        lineupId: $("#newLineupId").value,
+                        headendId: $("#newHeadendId").value,
+                        device: $("#newDevice").value,
+                    });
+                    if (!body.lineupId) {
+                        $("#addMsg").textContent = "Pick a lineup (Find lineups) or type a lineup ID.";
+                        return;
+                    }
+                }
+                $("#addMsg").textContent = "";
+                try {
+                    const result = await api("lineups", { method: "POST", body });
+                    renderState(result);
+                    const panel = panels.get(result.lineup.id);
+                    if (panel) {
+                        panel.root.open = true;
+                        panel.root.scrollIntoView({ behavior: "smooth" });
+                    }
+                    for (const id of ["newName", "newLineupId", "newHeadendId", "newDevice"]) $("#" + id).value = "";
+                    $("#providers").replaceChildren();
+                } catch (err) {
+                    $("#addMsg").textContent = err.message;
+                }
+            });
+
+            refreshState();
+            setInterval(refreshState, 5000);
+        </script>
+    </body>
+</html>

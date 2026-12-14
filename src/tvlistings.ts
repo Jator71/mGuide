@@ -15,6 +15,9 @@ export class NoChannelsError extends Error {
     }
 }
 
+/** How many 6-hour grid chunks are requested at the same time. */
+const maxParallelChunks = 6;
+
 export interface Program {
     title: string;
     id: string;
@@ -108,96 +111,110 @@ export async function getTVListings(config: ListingConfig): Promise<GridApiRespo
 
     console.log(`Fetching ${totalHours} hours of TV listings in ${chunkHours}-hour chunks...`);
 
-    const fetchPromises: Promise<void>[] = [];
+    const tasks: Array<() => Promise<void>> = [];
 
     for (let offset = 0; offset < totalHours; offset += chunkHours) {
         const time = now + offset * 3600;
         const url = buildUrl(config, time, chunkHours);
 
-        console.log(`Fetching chunk ${offset / chunkHours + 1}/${Math.ceil(totalHours / chunkHours)}: ${url}`);
+        tasks.push(() => {
+            console.log(`Fetching chunk ${offset / chunkHours + 1}/${Math.ceil(totalHours / chunkHours)}: ${url}`);
 
-        const fetchPromise = fetch(url, {
-            headers: {
-                "User-Agent": config.userAgent || "",
-            },
-        })
-            .then(async (response) => {
-                if (!response.ok) {
-                    const errorBody = await response.text();
-                    // Gracenote sends "No channels available" as a 400 with a JSON message.
-                    const apiMessage = parseApiMessage(errorBody);
-                    if (apiMessage && /no channels/i.test(apiMessage)) {
+            return fetch(url, {
+                headers: {
+                    "User-Agent": config.userAgent || "",
+                },
+            })
+                .then(async (response) => {
+                    if (!response.ok) {
+                        const errorBody = await response.text();
+                        // Gracenote sends "No channels available" as a 400 with a JSON message.
+                        const apiMessage = parseApiMessage(errorBody);
+                        if (apiMessage && /no channels/i.test(apiMessage)) {
+                            throw new NoChannelsError(
+                                `Gracenote returned no channels for lineupId=${config.lineupId} headendId=${config.headendId} device=${config.device}: ${apiMessage}`,
+                                apiMessage,
+                            );
+                        }
+                        throw new Error(
+                            `Failed to fetch URL ${url}: ${response.status} ${response.statusText} - ${errorBody.substring(0, 200)}...`,
+                        );
+                    }
+                    return response.json() as Promise<RawGridApiResponse>;
+                })
+                .then((raw: RawGridApiResponse) => {
+                    if (!raw || !Array.isArray(raw.channels)) {
+                        const apiMessage = raw?.message ?? JSON.stringify(raw).substring(0, 200);
                         throw new NoChannelsError(
                             `Gracenote returned no channels for lineupId=${config.lineupId} headendId=${config.headendId} device=${config.device}: ${apiMessage}`,
                             apiMessage,
                         );
                     }
-                    throw new Error(
-                        `Failed to fetch URL ${url}: ${response.status} ${response.statusText} - ${errorBody.substring(0, 200)}...`,
-                    );
-                }
-                return response.json() as Promise<RawGridApiResponse>;
-            })
-            .then((raw: RawGridApiResponse) => {
-                if (!raw || !Array.isArray(raw.channels)) {
-                    const apiMessage = raw?.message ?? JSON.stringify(raw).substring(0, 200);
-                    throw new NoChannelsError(
-                        `Gracenote returned no channels for lineupId=${config.lineupId} headendId=${config.headendId} device=${config.device}: ${apiMessage}`,
-                        apiMessage,
-                    );
-                }
-                const chunkData = raw as GridApiResponse;
-                console.log(`Chunk ${offset / chunkHours + 1} returned ${chunkData.channels.length} channels`);
-                for (const newChannel of chunkData.channels) {
-                    const processedEvents = newChannel.events.map((event) => {
-                        const newProgram = { ...event.program };
-                        const currentGenres = new Set<string>(newProgram.genres || []);
+                    const chunkData = raw as GridApiResponse;
+                    console.log(`Chunk ${offset / chunkHours + 1} returned ${chunkData.channels.length} channels`);
+                    for (const newChannel of chunkData.channels) {
+                        const processedEvents = newChannel.events.map((event) => {
+                            const newProgram = { ...event.program };
+                            const currentGenres = new Set<string>(newProgram.genres || []);
 
-                        if (event.filter && event.filter.length > 0) {
-                            event.filter.forEach((filterTag) => {
-                                const genre = filterTag.replace(/filter-/i, "").toLowerCase();
-                                if (genre) {
-                                    currentGenres.add(genre);
-                                }
-                            });
-                        }
-
-                        const isMovie = newProgram.id?.startsWith("MV");
-
-                        if (currentGenres.size === 0 && !isMovie) {
-                            if (newProgram.seriesId && newProgram.seriesId !== "0") {
-                                currentGenres.add("series");
+                            if (event.filter && event.filter.length > 0) {
+                                event.filter.forEach((filterTag) => {
+                                    const genre = filterTag.replace(/filter-/i, "").toLowerCase();
+                                    if (genre) {
+                                        currentGenres.add(genre);
+                                    }
+                                });
                             }
-                        }
 
-                        newProgram.genres = Array.from(currentGenres);
+                            const isMovie = newProgram.id?.startsWith("MV");
 
-                        return { ...event, program: newProgram };
-                    });
+                            if (currentGenres.size === 0 && !isMovie) {
+                                if (newProgram.seriesId && newProgram.seriesId !== "0") {
+                                    currentGenres.add("series");
+                                }
+                            }
 
-                    if (!channelsMap.has(newChannel.channelId)) {
-                        channelsMap.set(newChannel.channelId, {
-                            ...newChannel,
-                            events: processedEvents,
+                            newProgram.genres = Array.from(currentGenres);
+
+                            return { ...event, program: newProgram };
                         });
-                    } else {
-                        const existingChannel = channelsMap.get(newChannel.channelId)!;
-                        existingChannel.events.push(...processedEvents);
-                    }
-                }
-            })
-            .catch((fetchError) => {
-                if (!(fetchError instanceof NoChannelsError)) {
-                    console.error(`Error fetching chunk ${offset / chunkHours + 1}:`, fetchError);
-                }
-                throw fetchError;
-            });
 
-        fetchPromises.push(fetchPromise);
+                        if (!channelsMap.has(newChannel.channelId)) {
+                            channelsMap.set(newChannel.channelId, {
+                                ...newChannel,
+                                events: processedEvents,
+                            });
+                        } else {
+                            const existingChannel = channelsMap.get(newChannel.channelId)!;
+                            existingChannel.events.push(...processedEvents);
+                        }
+                    }
+                })
+                .catch((fetchError) => {
+                    if (!(fetchError instanceof NoChannelsError)) {
+                        console.error(`Error fetching chunk ${offset / chunkHours + 1}:`, fetchError);
+                    }
+                    throw fetchError;
+                });
+        });
     }
 
+    // Long timespans (up to 14 days = 56 chunks) are fetched a few at a time
+    // so Gracenote does not see a burst of parallel requests.
     console.log("Waiting for all chunks to complete...");
-    await Promise.all(fetchPromises);
+    let next = 0;
+    let failed = false;
+    const worker = async () => {
+        while (!failed && next < tasks.length) {
+            try {
+                await tasks[next++]!();
+            } catch (error) {
+                failed = true; // stop starting new chunks once one has failed
+                throw error;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(maxParallelChunks, tasks.length) }, worker));
 
     console.log(`Completed fetching TV listings. Total unique channels: ${channelsMap.size}`);
     return { channels: Array.from(channelsMap.values()) };

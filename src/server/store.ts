@@ -1,0 +1,162 @@
+/**
+ * Settings for the web admin, kept as JSON in the data volume.
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { parse } from "yaml";
+import { listingSources, type ListingSource } from "../config.js";
+
+export const refreshChoices = [1, 3, 6, 12, 24] as const;
+export const dayChoices = [1, 3, 7, 14] as const;
+
+export interface Lineup {
+    id: string;
+    name: string;
+    source: ListingSource;
+    enabled: boolean;
+    /** Gracenote only. */
+    lineupId?: string;
+    headendId?: string;
+    device?: string;
+    country: string;
+    postalCode: string;
+    /**
+     * Channels to include. Each entry is matched against the channel's ID,
+     * call sign, number or name, so lists imported from YAML work too. The
+     * admin grid saves channel IDs.
+     */
+    selected: string[];
+}
+
+export interface Settings {
+    refreshHours: number;
+    days: number;
+    timezone: string;
+    lineups: Lineup[];
+}
+
+export const dataDir = process.env["DATA_DIR"] || "/data";
+export const outputDir = join(dataDir, "output");
+export const cacheDir = join(dataDir, "channels");
+const settingsFile = join(dataDir, "settings.json");
+
+export function ensureDirs(): void {
+    for (const dir of [dataDir, outputDir, cacheDir]) {
+        mkdirSync(dir, { recursive: true });
+    }
+}
+
+/** Writes via a temp file and rename, so readers never see a half-written file. */
+export function writeAtomic(path: string, data: string | Uint8Array): void {
+    const tmp = `${path}.tmp-${process.pid}`;
+    writeFileSync(tmp, data);
+    renameSync(tmp, path);
+}
+
+export function defaultSettings(): Settings {
+    return {
+        refreshHours: 12,
+        days: 7,
+        timezone: process.env["TZ"] || "America/New_York",
+        lineups: [],
+    };
+}
+
+function nearest(value: unknown, choices: readonly number[], fallback: number): number {
+    const n = Number(value);
+    return choices.includes(n) ? n : fallback;
+}
+
+export function cleanLineup(input: Partial<Lineup>): Lineup {
+    const source = listingSources.includes(input.source as ListingSource)
+        ? (input.source as ListingSource)
+        : "gracenote";
+    const str = (value: unknown) => (value === undefined || value === null ? "" : String(value).trim());
+    const lineup: Lineup = {
+        id: str(input.id) || randomUUID().slice(0, 8),
+        name: str(input.name) || (source === "gracenote" ? str(input.lineupId) || "Gracenote lineup" : source),
+        source,
+        enabled: input.enabled !== false,
+        country: str(input.country).toUpperCase() || "USA",
+        postalCode: str(input.postalCode) || "-",
+        selected: Array.isArray(input.selected) ? [...new Set(input.selected.map(str).filter(Boolean))] : [],
+    };
+    if (source === "gracenote") {
+        lineup.lineupId = str(input.lineupId) || `${lineup.country}-lineupId-DEFAULT`;
+        if (str(input.headendId)) lineup.headendId = str(input.headendId);
+        if (str(input.device)) lineup.device = str(input.device);
+    }
+    return lineup;
+}
+
+export function cleanSettings(input: Partial<Settings>): Settings {
+    const defaults = defaultSettings();
+    return {
+        refreshHours: nearest(input.refreshHours, refreshChoices, defaults.refreshHours),
+        days: nearest(input.days, dayChoices, defaults.days),
+        timezone: (input.timezone || defaults.timezone).toString(),
+        lineups: (input.lineups ?? []).map(cleanLineup),
+    };
+}
+
+interface YamlListing {
+    name?: string;
+    source?: string;
+    lineupId?: string;
+    headendId?: string;
+    device?: string;
+    country?: string;
+    postalCode?: string | number;
+    channels?: Array<string | number> | string;
+}
+
+/** Turns a zap2xml YAML config (the --config format) into admin lineups. */
+export function lineupsFromYaml(text: string): Lineup[] {
+    const doc = parse(text) as { defaults?: YamlListing; listings?: YamlListing[] } | null;
+    const defaults = doc?.defaults ?? {};
+    return (doc?.listings ?? []).map((raw) => {
+        const item = { ...defaults, ...raw };
+        const channels = Array.isArray(item.channels)
+            ? item.channels.map(String)
+            : (item.channels ?? "").toString().split(",");
+        return cleanLineup({
+            name: item.name,
+            source: (item.source ?? "gracenote").toLowerCase() as ListingSource,
+            lineupId: item.lineupId,
+            headendId: item.headendId,
+            device: item.device,
+            country: item.country,
+            postalCode: item.postalCode?.toString(),
+            selected: channels.map((c) => c.trim()).filter(Boolean),
+        });
+    });
+}
+
+/**
+ * Loads settings. On first start, imports lineups from a YAML config in the
+ * data folder (IMPORT_CONFIG, default /data/streaming.yml) if one is there.
+ */
+export function loadSettings(): Settings {
+    if (existsSync(settingsFile)) {
+        return cleanSettings(JSON.parse(readFileSync(settingsFile, "utf-8")) as Partial<Settings>);
+    }
+
+    const settings = defaultSettings();
+    const importPath = process.env["IMPORT_CONFIG"] || join(dataDir, "streaming.yml");
+    if (existsSync(importPath)) {
+        try {
+            settings.lineups = lineupsFromYaml(readFileSync(importPath, "utf-8"));
+            console.log(`Imported ${settings.lineups.length} lineup(s) from ${importPath}`);
+        } catch (error) {
+            console.error(`Could not import ${importPath}:`, error);
+        }
+    }
+    saveSettings(settings);
+    return settings;
+}
+
+export function saveSettings(settings: Settings): void {
+    ensureDirs();
+    writeAtomic(settingsFile, JSON.stringify(settings, null, 2));
+}

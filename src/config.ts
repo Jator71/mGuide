@@ -351,6 +351,14 @@ function buildListingConfig(input: ListingConfigInput): ListingConfig {
     }
 }
 
+/**
+ * Builds a full listing config from plain values (YAML-style keys), applying
+ * the same defaults and validation as a config file entry. Used by the web admin.
+ */
+export function resolveListing(input: unknown): ListingConfig {
+    return buildListingConfig(parseListingInput(input, "listing"));
+}
+
 function parseMergeInput(input: unknown, source: string): MergeConfigInput {
     try {
         return v.parse(MergeInputSchema, input, { abortEarly: true }) as MergeConfigInput;
