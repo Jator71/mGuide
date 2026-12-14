@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/mxml-wordmark-transparent.svg">
+    <img src="branding/mxml-wordmark-light.svg" alt="mXML" width="420">
+  </picture>
+</p>
+
 # zap2xml
 
 Automate TV guides to XMLTV format. Easy to use, up-to-date. See below for getting started.
