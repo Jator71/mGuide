@@ -89,6 +89,11 @@ export interface FastChannel {
 const cache = new Map<string, { at: number; channels: FastChannel[] }>();
 const cacheMs = 20 * 60_000;
 
+/** Forgets cached channel lists (tests, or to force a fresh download). */
+export function clearFastCache(): void {
+    cache.clear();
+}
+
 async function fetchBytes(url: string, headers: Record<string, string> = {}): Promise<Uint8Array> {
     const response = await fetch(url, { headers: { "User-Agent": browserUA, ...headers } });
     if (!response.ok) {

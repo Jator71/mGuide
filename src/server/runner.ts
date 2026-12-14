@@ -2,7 +2,7 @@
  * One guide build: fetch every enabled lineup, write per-lineup and merged
  * XMLTV files plus .gz copies into the output folder.
  */
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { filterChannels } from "../channelfilter.js";
@@ -24,6 +24,20 @@ export interface LineupResult {
     channels: number;
     programmes: number;
     error?: string;
+    /** True when this run reused the last download instead of fetching. */
+    cached?: boolean;
+}
+
+/** Per-lineup refresh bookkeeping. */
+export interface LineupState {
+    /** Last successful download. */
+    fetchedAt?: string;
+    /** Last download attempt (successful or not). */
+    attemptedAt?: string;
+    ok?: boolean;
+    error?: string;
+    /** What the download covered; a change (ticks, days, lineup IDs) makes it due again. */
+    signature?: string;
 }
 
 export interface RunStatus {
@@ -33,6 +47,7 @@ export interface RunStatus {
     lastOk?: boolean;
     lastMessage?: string;
     results: LineupResult[];
+    lineups?: Record<string, LineupState>;
 }
 
 const statusFile = join(dataDir, "status.json");
@@ -94,10 +109,75 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
 
 const countProgrammes = (data: GridApiResponse) => data.channels.reduce((n, c) => n + c.events.length, 0);
 
-export async function runGuide(settings: Settings): Promise<Omit<RunStatus, "running" | "lastStart">> {
+const cacheDir = join(dataDir, "cache");
+
+export function lineupSignature(lineup: Lineup, settings: Settings): string {
+    return JSON.stringify([
+        lineup.source,
+        lineup.lineupId ?? "",
+        lineup.headendId ?? "",
+        lineup.device ?? "",
+        lineup.country,
+        lineup.postalCode,
+        lineup.url ?? "",
+        [...lineup.selected].sort(),
+        settings.days,
+    ]);
+}
+
+/** The lineup's own cadence, or the global one. */
+export function lineupHours(lineup: Lineup, settings: Settings): number {
+    return lineup.refreshHours ?? settings.refreshHours;
+}
+
+/** When the lineup should next be downloaded (epoch ms; 0 = now). */
+export function lineupNextAt(lineup: Lineup, settings: Settings, state: LineupState | undefined): number {
+    if (!state?.fetchedAt || state.signature !== lineupSignature(lineup, settings)) {
+        // Never fetched, or its ticks/settings changed. After a failure, retry within the hour.
+        return state?.attemptedAt && state.ok === false
+            ? Date.parse(state.attemptedAt) + Math.min(1, lineupHours(lineup, settings)) * 3600_000
+            : 0;
+    }
+    const hours = lineupHours(lineup, settings);
+    if (state.ok === false && state.attemptedAt) {
+        return Date.parse(state.attemptedAt) + Math.min(1, hours) * 3600_000;
+    }
+    return Date.parse(state.fetchedAt) + hours * 3600_000;
+}
+
+export function activeLineups(settings: Settings): Lineup[] {
+    return settings.lineups.filter((l) => l.enabled && l.selected.length > 0);
+}
+
+function readCache(id: string): GridApiResponse | undefined {
+    const path = join(cacheDir, `${id}.json`);
+    if (!existsSync(path)) return undefined;
+    try {
+        return JSON.parse(readFileSync(path, "utf-8")) as GridApiResponse;
+    } catch {
+        return undefined;
+    }
+}
+
+function writeCache(id: string, data: GridApiResponse): void {
+    mkdirSync(cacheDir, { recursive: true });
+    writeAtomic(join(cacheDir, `${id}.json`), JSON.stringify(data));
+}
+
+/**
+ * Downloads the lineups that are due (or all with `force`), reuses the last
+ * download for the rest, and rewrites the per-lineup and merged files.
+ */
+export async function runGuide(
+    settings: Settings,
+    states: Record<string, LineupState>,
+    force = false,
+    now = Date.now(),
+): Promise<Omit<RunStatus, "running" | "lastStart">> {
     const results: LineupResult[] = [];
     const merged: MergeListingInput[] = [];
-    const active = settings.lineups.filter((l) => l.enabled && l.selected.length > 0);
+    const active = activeLineups(settings);
+    const nextStates: Record<string, LineupState> = {};
 
     if (active.length === 0) {
         return {
@@ -105,26 +185,65 @@ export async function runGuide(settings: Settings): Promise<Omit<RunStatus, "run
             lastOk: false,
             lastMessage: "No lineup has any channels ticked, so there is nothing to build.",
             results,
+            lineups: states,
         };
     }
 
-    console.log(`Building ${settings.days}-day guide for ${active.length} lineup(s)`);
+    const due = active.filter((l) => force || lineupNextAt(l, settings, states[l.id]) <= now);
+    console.log(
+        `Building ${settings.days}-day guide: downloading ${due.length} of ${active.length} lineup(s)` +
+            (due.length < active.length ? ", reusing the last download for the rest" : ""),
+    );
     for (const lineup of active) {
         const file = lineupFileName(lineup, settings.lineups);
-        console.log(`--- ${lineup.name} (${lineup.source}, ${lineup.selected.length} channel(s) ticked)`);
-        try {
-            const data = await fetchLineup(lineup, settings);
-            const xml = buildXmltv(data, toListingConfig(lineup));
-            writeGuide(file, xml);
-            merged.push({ label: lineup.name, data });
-            const programmes = countProgrammes(data);
-            results.push({ id: lineup.id, name: lineup.name, file, channels: data.channels.length, programmes });
-            console.log(`${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s)`);
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            console.error(`${lineup.name} failed: ${message}`);
-            results.push({ id: lineup.id, name: lineup.name, file, channels: 0, programmes: 0, error: message });
+        const state: LineupState = { ...states[lineup.id] };
+        const cached = readCache(lineup.id);
+        const isDue = due.includes(lineup) || !cached;
+        let data: GridApiResponse | undefined;
+        if (isDue) {
+            console.log(`--- ${lineup.name} (${lineup.source}, ${lineup.selected.length} channel(s) ticked)`);
+            state.attemptedAt = new Date(now).toISOString();
+            try {
+                data = await fetchLineup(lineup, settings);
+                writeGuide(file, buildXmltv(data, toListingConfig(lineup)));
+                writeCache(lineup.id, data);
+                Object.assign(state, {
+                    ok: true,
+                    error: undefined,
+                    fetchedAt: state.attemptedAt,
+                    signature: lineupSignature(lineup, settings),
+                });
+                const programmes = countProgrammes(data);
+                results.push({ id: lineup.id, name: lineup.name, file, channels: data.channels.length, programmes });
+                console.log(`${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s)`);
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                Object.assign(state, { ok: false, error: message });
+                console.error(`${lineup.name} failed: ${message}`);
+                data = cached;
+                results.push({
+                    id: lineup.id,
+                    name: lineup.name,
+                    file,
+                    channels: cached?.channels.length ?? 0,
+                    programmes: cached ? countProgrammes(cached) : 0,
+                    error: message + (cached ? " (kept its last download)" : ""),
+                    cached: Boolean(cached),
+                });
+            }
+        } else {
+            data = cached;
+            results.push({
+                id: lineup.id,
+                name: lineup.name,
+                file,
+                channels: cached!.channels.length,
+                programmes: countProgrammes(cached!),
+                cached: true,
+            });
         }
+        nextStates[lineup.id] = state;
+        if (data) merged.push({ label: lineup.name, data });
     }
 
     const failed = results.filter((r) => r.error).length;
@@ -137,8 +256,10 @@ export async function runGuide(settings: Settings): Promise<Omit<RunStatus, "run
             lastOk: failed === 0,
             lastMessage:
                 `Wrote ${mergedName}.xml with ${stats.channels} channels and ${stats.programmes} programmes` +
-                (failed ? `; ${failed} lineup(s) failed and kept out of this run` : ""),
+                ` (downloaded ${due.length} of ${active.length} lineups)` +
+                (failed ? `; ${failed} lineup(s) failed` : ""),
             results,
+            lineups: nextStates,
         };
     }
 
@@ -147,6 +268,7 @@ export async function runGuide(settings: Settings): Promise<Omit<RunStatus, "run
         lastOk: false,
         lastMessage: "Every lineup failed; the previous guide files were left in place.",
         results,
+        lineups: nextStates,
     };
 }
 

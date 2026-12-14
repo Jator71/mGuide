@@ -7,7 +7,17 @@ import { join } from "node:path";
 import { fetchProviders } from "../providers.js";
 import { UserAgent } from "../useragents.js";
 import { getChannels, isSelected, readChannelCache, selectionSet } from "./channels.js";
-import { listOutputFiles, loadStatus, mergedName, runGuide, saveStatus, type RunStatus } from "./runner.js";
+import {
+    activeLineups,
+    lineupHours,
+    lineupNextAt,
+    listOutputFiles,
+    loadStatus,
+    mergedName,
+    runGuide,
+    saveStatus,
+    type RunStatus,
+} from "./runner.js";
 import {
     cleanLineup,
     cleanSettings,
@@ -53,20 +63,23 @@ ensureDirs();
 let settings: Settings = loadSettings();
 let status: RunStatus = loadStatus();
 
+/** The earliest time any active lineup is due (its own cadence or the global one). */
 function nextRunAt(): Date {
-    const last = status.lastStart ? new Date(status.lastStart).getTime() : 0;
-    // After a failed run, try again within an hour instead of waiting a full cycle.
-    const hours = status.lastOk === false ? Math.min(1, settings.refreshHours) : settings.refreshHours;
-    return new Date(last + hours * 3600_000);
+    const active = activeLineups(settings);
+    if (active.length === 0) {
+        const last = status.lastStart ? Date.parse(status.lastStart) : 0;
+        return new Date(last + settings.refreshHours * 3600_000);
+    }
+    return new Date(Math.min(...active.map((l) => lineupNextAt(l, settings, status.lineups?.[l.id]))));
 }
 
-async function startRun(): Promise<boolean> {
+async function startRun(force = false): Promise<boolean> {
     if (status.running) return false;
     status = { ...status, running: true, lastStart: new Date().toISOString() };
     console.log(`Guide run started`);
     void (async () => {
         try {
-            const result = await runGuide(settings);
+            const result = await runGuide(settings, status.lineups ?? {}, force);
             status = { ...status, ...result, running: false };
             // Parse the new merged file now so the guide page opens quickly.
             try {
@@ -121,8 +134,16 @@ function publicState() {
         lineups: settings.lineups.map((lineup) => {
             const cache = readChannelCache(lineup);
             const set = selectionSet(lineup);
+            const state = status.lineups?.[lineup.id];
             return {
                 id: lineup.id,
+                refreshHours: lineupHours(lineup, settings),
+                lastDownload: state?.fetchedAt ?? null,
+                lastError: state?.ok === false ? (state.error ?? "failed") : null,
+                nextDownload:
+                    lineup.enabled && lineup.selected.length
+                        ? new Date(lineupNextAt(lineup, settings, state)).toISOString()
+                        : null,
                 channelsFetchedAt: cache?.fetchedAt ?? null,
                 total: cache?.channels.length ?? null,
                 ticked: cache ? cache.channels.filter((row) => isSelected(row, set)).length : lineup.selected.length,
@@ -174,7 +195,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     }
 
     if (parts[0] === "run" && method === "POST") {
-        const started = await startRun();
+        const started = await startRun(true);
         return json({ started, ...publicState() });
     }
 

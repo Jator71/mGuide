@@ -1,0 +1,62 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+process.env["DATA_DIR"] = mkdtempSync(join(tmpdir(), "mxml-"));
+
+const runner = await import("./runner.js");
+const store = await import("./store.js");
+const { clearFastCache } = await import("../fast.js");
+
+const xml = (title: string) => `<tv><channel id="c1"><display-name>One</display-name></channel>
+<programme start="20261214030000 +0000" stop="20261214040000 +0000" channel="c1"><title>${title}</title></programme></tv>`;
+
+describe("per-lineup refresh", () => {
+    beforeAll(() => store.ensureDirs());
+    afterEach(() => vi.unstubAllGlobals());
+
+    const settings = store.cleanSettings({
+        refreshHours: 12,
+        days: 1,
+        lineups: [
+            { id: "a", name: "A", source: "xmltv", url: "https://a.example/a.xml", selected: ["c1"] },
+            { id: "b", name: "B", source: "xmltv", url: "https://b.example/b.xml", selected: ["c1"], refreshHours: 1 },
+        ] as never,
+    });
+
+    it("uses each lineup's own cadence, or the global one", () => {
+        const [a, b] = settings.lineups;
+        const fetchedAt = "2026-12-14T00:00:00.000Z";
+        const sig = (l: typeof a) => runner.lineupSignature(l!, settings);
+        expect(runner.lineupNextAt(a!, settings, { fetchedAt, ok: true, signature: sig(a) })).toBe(
+            Date.parse(fetchedAt) + 12 * 3600_000,
+        );
+        expect(runner.lineupNextAt(b!, settings, { fetchedAt, ok: true, signature: sig(b) })).toBe(
+            Date.parse(fetchedAt) + 3600_000,
+        );
+        // Changed ticks make it due now.
+        expect(runner.lineupNextAt(a!, settings, { fetchedAt, ok: true, signature: "old" })).toBe(0);
+    });
+
+    it("downloads only due lineups and reuses the last download for the others", async () => {
+        const now = Date.UTC(2026, 11, 14, 3, 30);
+        const fetchMock = vi.fn(async (url: string) => new Response(xml(url.includes("a.example") ? "A1" : "B1")));
+        vi.stubGlobal("fetch", fetchMock);
+        const first = await runner.runGuide(settings, {}, false, now);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(first.lastOk).toBe(true);
+
+        // Two hours later only B (1 h cadence) is due; A comes from its cached download.
+        fetchMock.mockClear();
+        clearFastCache();
+        fetchMock.mockImplementation(async () => new Response(xml("B2")));
+        const later = now + 2 * 3600_000;
+        const second = await runner.runGuide(settings, first.lineups!, false, later);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(second.results.map((r) => [r.id, Boolean(r.cached)])).toEqual([
+            ["a", true],
+            ["b", false],
+        ]);
+    });
+});

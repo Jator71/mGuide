@@ -333,6 +333,9 @@
                                 </thead>
                                 <tbody id="masterBody"></tbody>
                             </table>
+                            <div id="masterHint" class="muted" style="padding: 12px">
+                                Type in the filter to list channels, or tick "Only ticked" to see what is in the guide.
+                            </div>
                         </div>
                     </div>
                 </details>
@@ -423,9 +426,21 @@
                             ><input type="checkbox" class="enabled" /> Include in guide</label
                         >
                         <label>Name <input class="rename" size="24" /></label>
+                        <label
+                            >Refresh this lineup
+                            <select class="cadence">
+                                <option value="">Use global</option>
+                                <option value="1">Every 1 hour</option>
+                                <option value="3">Every 3 hours</option>
+                                <option value="6">Every 6 hours</option>
+                                <option value="12">Every 12 hours</option>
+                                <option value="24">Every 24 hours</option>
+                            </select>
+                        </label>
                         <button class="refresh">Reload channel list</button>
                         <button class="danger remove">Delete lineup</button>
                     </div>
+                    <div class="muted downloads" style="font-size: 12px; margin-top: 6px"></div>
                     <div class="row" style="margin-top: 10px">
                         <input class="search" placeholder="Filter by name, number, ID or key" size="34" />
                         <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
@@ -692,6 +707,14 @@
                         setStatus("Save failed: " + err.message, "bad");
                     }
                 });
+                $(".cadence", root).addEventListener("change", async (e) => {
+                    renderState(
+                        await api(`lineups/${current.id}`, {
+                            method: "PUT",
+                            body: { refreshHours: e.target.value ? Number(e.target.value) : null },
+                        }),
+                    );
+                });
                 $(".enabled", root).addEventListener("change", async (e) => {
                     renderState(
                         await api(`lineups/${current.id}`, { method: "PUT", body: { enabled: e.target.checked } }),
@@ -726,6 +749,19 @@
                         if (!next.enabled) $(".detail", root).textContent += " (not included)";
                         $(".enabled", root).checked = next.enabled;
                         if (document.activeElement !== $(".rename", root)) $(".rename", root).value = next.name;
+                        const cadence = $(".cadence", root);
+                        cadence.options[0].textContent = `Use global (every ${state.settings.refreshHours} h)`;
+                        if (document.activeElement !== cadence) cadence.value = next.refreshHours ?? "";
+                        if (summary) {
+                            const bits = [
+                                `Refreshes every ${summary.refreshHours} h${next.refreshHours ? " (own setting)" : ""}`,
+                            ];
+                            if (summary.lastDownload) bits.push(`last download ${fmt(summary.lastDownload)}`);
+                            if (summary.nextDownload) bits.push(`next ${fmt(summary.nextDownload)}`);
+                            if (summary.lastError) bits.push(`last try failed: ${summary.lastError}`);
+                            $(".downloads", root).textContent = bits.join(" · ");
+                            $(".downloads", root).className = "downloads " + (summary.lastError ? "bad" : "muted");
+                        }
                         if (!rows) updateCount(summary);
                         else updateCount();
                     },
@@ -747,6 +783,8 @@
                 const q = $("#masterSearch").value.trim().toLowerCase();
                 const only = $("#masterOnly").checked;
                 const src = $("#masterSource").value;
+                // Nothing is listed until you type a filter (or ask for the ticked ones).
+                if (!q && !only) return [];
                 return master.rows.filter(
                     (r) =>
                         (!only || r.selected) &&
@@ -764,6 +802,10 @@
             }
             function masterDraw() {
                 if (!master.rows) return;
+                $("#masterHint").classList.toggle(
+                    "hidden",
+                    Boolean($("#masterSearch").value.trim() || $("#masterOnly").checked),
+                );
                 const frag = document.createDocumentFragment();
                 for (const r of masterVisible()) {
                     const box = el("input", { type: "checkbox", checked: r.selected });

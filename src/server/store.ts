@@ -37,6 +37,8 @@ export interface Lineup {
     postalCode: string;
     /** XMLTV file URL (source "xmltv" only). */
     url?: string;
+    /** Own refresh cadence in hours; unset = the global one. */
+    refreshHours?: number;
     /**
      * Channels to include. Each entry is matched against the channel's ID,
      * call sign, number or name, so lists imported from YAML work too. The
@@ -101,6 +103,9 @@ export function cleanLineup(input: Partial<Lineup>): Lineup {
         selected: Array.isArray(input.selected) ? [...new Set(input.selected.map(str).filter(Boolean))] : [],
     };
     if (source === "xmltv" && str(input.url)) lineup.url = str(input.url);
+    if (refreshChoices.includes(Number(input.refreshHours) as (typeof refreshChoices)[number])) {
+        lineup.refreshHours = Number(input.refreshHours);
+    }
     if (source === "gracenote") {
         lineup.lineupId = str(input.lineupId) || `${lineup.country}-lineupId-DEFAULT`;
         if (str(input.headendId)) lineup.headendId = str(input.headendId);
