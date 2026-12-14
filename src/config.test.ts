@@ -367,4 +367,37 @@ merge:
 
         expect(() => getConfig()).toThrow(/Invalid config file/);
     });
+
+    it("derives headendId and device, and accepts overrides", () => {
+        process.argv.push("--lineupId=USA-PHILO-X");
+        expect(getConfig().listings[0]).toMatchObject({ headendId: "PHILO", device: "X" });
+
+        process.argv.push("--headendId=PHILO2", "--device=-");
+        expect(getConfig().listings[0]).toMatchObject({ headendId: "PHILO2", device: "-" });
+    });
+
+    it("parses channel filters and the source from CLI and YAML", () => {
+        process.argv.push("--lineupId=USA-DITV-DEFAULT", "--channels=AMC, HGTV ,8.1");
+        expect(getConfig().listings[0]).toMatchObject({ source: "gracenote", channels: ["AMC", "HGTV", "8.1"] });
+
+        const configFile = createConfigFile(`
+listings:
+  - lineupId: USA-DITV-DEFAULT
+    outputFile: ditv.xml
+    channels: [AMC, 229]
+  - source: Plex
+    outputFile: plex.xml
+    channels: "Heartland"
+`);
+        process.argv = [...originalArgv];
+        process.argv.push(`--config=${configFile}`);
+        const config = getConfig();
+        expect(config.listings[0]!.channels).toEqual(["AMC", "229"]);
+        expect(config.listings[1]).toMatchObject({ source: "plex", channels: ["Heartland"] });
+    });
+
+    it("rejects an unknown source", () => {
+        process.argv.push("--source=tivo");
+        expect(() => getConfig()).toThrow(/Invalid source/);
+    });
 });

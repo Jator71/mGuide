@@ -12,6 +12,56 @@ See the [Wiki](https://github.com/JCBird1012/zap2xml/wiki) for guides on [Instal
 
 Need help? See [Finding a lineup](https://github.com/JCBird1012/zap2xml/wiki/Finding-a-Lineup-ID) or [Dish and DirecTV lineups](https://github.com/JCBird1012/zap2xml/wiki/US-Dish-Directv-Lineups), or drop a line in the [Discussions](https://github.com/JCBird1012/zap2xml/discussions).
 
+## Finding the exact lineup IDs Gracenote uses
+
+Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:
+
+```sh
+bun dist/index.js --findLineups --country=USA --postalCode=10001
+# Docker: docker run --rm -e FIND_LINEUPS=true -e POSTAL_CODE=10001 <image>
+```
+
+Use the `LINEUP ID` value as `lineupId`, and if needed `HEADEND ID` / `DEVICE` as `headendId` / `device` (`--headendId`, `--device`, or `HEADEND_ID` / `DEVICE`). When a lineup returns no channels and a `postalCode` is set, zap2xml does this lookup automatically and retries with the matching provider's IDs.
+
+## Streaming services (Philo, YouTube TV, Sling, ...)
+
+Gracenote's free guide has no lineups for streaming services, so they won't show up in `--findLineups`. Most of their channels are ordinary cable networks, though, so you can take a cable or satellite lineup that carries them (the national DirecTV lineup `USA-DITV-DEFAULT` carries most) and keep only the channels your service has:
+
+```sh
+# see what's in the lineup
+bun dist/index.js --lineupId=USA-DITV-DEFAULT --postalCode=10001 --listChannels
+# keep only some channels (call signs, channel numbers, channel IDs or names)
+bun dist/index.js --lineupId=USA-DITV-DEFAULT --postalCode=10001 --channels="AMC,HGTV,FOOD,DISC" --outputFile=philo.xml
+```
+
+In YAML, `channels` can be a list. With Docker, use the `CHANNELS` environment variable.
+
+## Plex and Pluto TV free channels
+
+Plex's free live channels aren't in Gracenote either. Set `source: plex` (or `--source=plex`, `SOURCE=plex`) to fetch their guide from Plex instead, and use `channels` to pick channels by name; `--listChannels` lists them all. A Plex token is optional (`plexToken`, `PLEX_TOKEN`); without one zap2xml asks Plex for an anonymous token.
+
+Pluto TV works the same way with `source: pluto` (no token needed). Its channels can be picked by name or Pluto channel number.
+
+```yaml
+listings:
+  - name: DirecTV for Philo
+    lineupId: USA-DITV-DEFAULT
+    postalCode: "17055"
+    channels: [AMC, HGTV, FOOD]
+    outputFile: philo.xml
+  - name: Plex
+    source: plex
+    channels: ["24 Hour Free Movies", "Heartland"]
+    outputFile: plex.xml
+  - name: Pluto TV
+    source: pluto
+    channels: ["Pluto TV Westerns", 120]
+    outputFile: pluto.xml
+merge:
+  enabled: true
+  outputFile: all.xml
+```
+
 ## Multi-listing YAML config
 
 Use `--config=path/to/listings.yml` to fetch multiple TV lineups in a single run. See the [Multi-Listing Config](https://github.com/JCBird1012/zap2xml/wiki/Multi-Listing-Config) wiki page for the full YAML format, precedence rules, and Docker setup.

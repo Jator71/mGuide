@@ -44,8 +44,32 @@ const validCountries = [
 ] as const;
 
 const defaultBaseUrl = "https://tvlistings.gracenote.com/api/grid";
-const listingSpecificCliOptions = ["lineupId", "country", "postalCode", "outputFile"] as const;
-const listingSpecificEnvVars = ["LINEUP_ID", "COUNTRY", "POSTAL_CODE", "OUTPUT_FILE"] as const;
+const listingSpecificCliOptions = [
+    "source",
+    "lineupId",
+    "headendId",
+    "device",
+    "channels",
+    "country",
+    "postalCode",
+    "outputFile",
+] as const;
+const listingSpecificEnvVars = [
+    "SOURCE",
+    "LINEUP_ID",
+    "HEADEND_ID",
+    "DEVICE",
+    "CHANNELS",
+    "COUNTRY",
+    "POSTAL_CODE",
+    "OUTPUT_FILE",
+] as const;
+
+export const listingSources = ["gracenote", "plex", "pluto"] as const;
+export type ListingSource = (typeof listingSources)[number];
+
+/** Gracenote's own default `pref` value, used when none is configured. */
+export const defaultPref = "16,128";
 
 export interface XmltvOptions {
     appendAsterisk: boolean;
@@ -57,9 +81,20 @@ export interface XmltvOptions {
 
 export interface ListingConfig extends XmltvOptions {
     name?: string;
+    /** Where guide data comes from: Gracenote (default), Plex or Pluto TV free channels. */
+    source: ListingSource;
+    /**
+     * Keep only these channels (call sign, channel number, channel ID or
+     * name, case-insensitive). Empty keeps every channel.
+     */
+    channels: string[];
+    /** Plex token for source "plex" (optional; an anonymous token is used otherwise). */
+    plexToken?: string;
     baseUrl: string;
     lineupId: string;
     headendId: string;
+    /** Device code sent to Gracenote ("X" or "-"). */
+    device: string;
     timespan: string;
     country: string;
     postalCode: string;
@@ -84,7 +119,12 @@ export interface RuntimeConfig {
     merge: MergeConfig;
 }
 
-type ListingConfigInput = Partial<Omit<ListingConfig, "headendId">>;
+type ListingConfigInput = Partial<Omit<ListingConfig, "headendId" | "device" | "source" | "channels">> & {
+    headendId?: string;
+    device?: string;
+    source?: string;
+    channels?: string | string[];
+};
 /** Raw merge input: `dedupe` is still an arbitrary string until validated. */
 type MergeConfigInput = Partial<Omit<MergeConfig, "dedupe">> & { dedupe?: string };
 
@@ -134,10 +174,23 @@ function booleanConfigField(defaultValue: boolean) {
     );
 }
 
+/** A comma-separated string, or a YAML list of strings/numbers. */
+const ChannelListInputSchema = v.optional(v.union([StringLikeSchema, v.array(StringLikeSchema)]));
+
+export function parseChannelList(value: string | string[] | undefined): string[] {
+    const items = value === undefined ? [] : Array.isArray(value) ? value : value.split(",");
+    return items.map((item) => item.trim()).filter((item) => item !== "");
+}
+
 const ListingInputSchema = v.strictObject({
     name: OptionalStringInputSchema,
+    source: OptionalStringInputSchema,
+    channels: ChannelListInputSchema,
+    plexToken: OptionalStringInputSchema,
     baseUrl: OptionalStringInputSchema,
     lineupId: OptionalStringInputSchema,
+    headendId: OptionalStringInputSchema,
+    device: OptionalStringInputSchema,
     timespan: OptionalStringInputSchema,
     country: OptionalStringInputSchema,
     postalCode: OptionalStringInputSchema,
@@ -176,8 +229,24 @@ const MergeConfigSchema = v.strictObject({
 const ListingConfigSchema = v.pipe(
     v.strictObject({
         name: optionalStringConfigField(),
+        source: v.pipe(
+            stringConfigField("gracenote"),
+            v.transform((value) => value.trim().toLowerCase()),
+            v.check(
+                (value) => listingSources.includes(value as ListingSource),
+                `Invalid source (expected ${listingSources.join(" or ")})`,
+            ),
+            v.transform((value) => value as ListingSource),
+        ),
+        channels: v.pipe(
+            ChannelListInputSchema,
+            v.transform((value): string[] => parseChannelList(value)),
+        ),
+        plexToken: optionalStringConfigField(),
         baseUrl: stringConfigField(defaultBaseUrl),
         lineupId: v.optional(StringLikeSchema),
+        headendId: optionalStringConfigField(),
+        device: optionalStringConfigField(),
         timespan: stringConfigField("72"),
         country: v.pipe(
             stringConfigField("USA"),
@@ -208,7 +277,9 @@ const ListingConfigSchema = v.pipe(
         return {
             ...input,
             lineupId,
-            headendId: getHeadendId(lineupId),
+            headendId: input.headendId ?? getHeadendId(lineupId),
+            device: input.device ?? getDevice(lineupId),
+            channels: input.channels ?? [],
         };
     }),
 );
@@ -355,6 +426,7 @@ function getGlobalEnvOverrides(): ListingConfigInput {
             pref: getEnvValue("PREF"),
             timezone: getEnvValue("TZ"),
             userAgent: getEnvValue("USER_AGENT"),
+            plexToken: getEnvValue("PLEX_TOKEN"),
             appendAsterisk: getEnvValue("APPEND_ASTERISK"),
             mediaportal: getEnvValue("MEDIA_PORTAL"),
             nextpvr: getEnvValue("NEXTPVR"),
@@ -372,6 +444,7 @@ function getGlobalCliOverrides(): ListingConfigInput {
             pref: getArgValue("pref"),
             timezone: getArgValue("timezone"),
             userAgent: getArgValue("userAgent"),
+            plexToken: getArgValue("plexToken"),
             appendAsterisk: hasArg("appendAsterisk") ? true : undefined,
             mediaportal: hasArg("mediaportal") ? true : undefined,
             nextpvr: hasArg("nextpvr") ? true : undefined,
@@ -385,7 +458,11 @@ function getGlobalCliOverrides(): ListingConfigInput {
 function getSingleListingEnvOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
+            source: getEnvValue("SOURCE"),
+            channels: getEnvValue("CHANNELS"),
             lineupId: getEnvValue("LINEUP_ID"),
+            headendId: getEnvValue("HEADEND_ID"),
+            device: getEnvValue("DEVICE"),
             country: getEnvValue("COUNTRY"),
             postalCode: getEnvValue("POSTAL_CODE"),
             outputFile: getEnvValue("OUTPUT_FILE"),
@@ -397,7 +474,11 @@ function getSingleListingEnvOverrides(): ListingConfigInput {
 function getSingleListingCliOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
+            source: getArgValue("source"),
+            channels: getArgValue("channels"),
             lineupId: getArgValue("lineupId"),
+            headendId: getArgValue("headendId"),
+            device: getArgValue("device"),
             country: getArgValue("country"),
             postalCode: getArgValue("postalCode"),
             outputFile: getArgValue("outputFile"),
@@ -484,6 +565,14 @@ export function getHeadendId(lineupId: string): string {
     const match = lineupId.match(/^(?:[A-Z]{3})-(.*?)(?:-[A-Z]+)?$/);
 
     return match?.[1] || "lineup";
+}
+
+/**
+ * Legacy device derivation: lineups such as `USA-DITV501-X` use device "X",
+ * everything else "-". Kept as-is so existing working setups are unchanged.
+ */
+export function getDevice(lineupId: string): string {
+    return lineupId.includes("X") ? "X" : "-";
 }
 
 export function getConfig(): RuntimeConfig {
