@@ -26,6 +26,8 @@ export interface LineupResult {
     error?: string;
     /** True when this run reused the last download instead of fetching. */
     cached?: boolean;
+    /** End of the last programme, i.e. how far ahead this lineup's guide reaches. */
+    through?: string;
 }
 
 /** Per-lineup refresh bookkeeping. */
@@ -108,6 +110,21 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
 }
 
 const countProgrammes = (data: GridApiResponse) => data.channels.reduce((n, c) => n + c.events.length, 0);
+
+/** ISO time of the latest programme end, or undefined. */
+export function guideThrough(data: GridApiResponse | undefined): string | undefined {
+    let max = -Infinity;
+    for (const c of data?.channels ?? []) {
+        for (const e of c.events) {
+            const t = Date.parse(e.endTime);
+            if (t > max) max = t;
+        }
+    }
+    return Number.isFinite(max) ? new Date(max).toISOString() : undefined;
+}
+
+const daysAhead = (iso: string | undefined, now: number) =>
+    iso ? `${((Date.parse(iso) - now) / 86400_000).toFixed(1)} days ahead` : "no programmes";
 
 const cacheDir = join(dataDir, "cache");
 
@@ -214,8 +231,19 @@ export async function runGuide(
                     signature: lineupSignature(lineup, settings),
                 });
                 const programmes = countProgrammes(data);
-                results.push({ id: lineup.id, name: lineup.name, file, channels: data.channels.length, programmes });
-                console.log(`${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s)`);
+                const through = guideThrough(data);
+                results.push({
+                    id: lineup.id,
+                    name: lineup.name,
+                    file,
+                    channels: data.channels.length,
+                    programmes,
+                    through,
+                });
+                console.log(
+                    `${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s), ` +
+                        `guide reaches ${through ?? "-"} (${daysAhead(through, now)}; asked for ${settings.days})`,
+                );
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 Object.assign(state, { ok: false, error: message });
@@ -229,6 +257,7 @@ export async function runGuide(
                     programmes: cached ? countProgrammes(cached) : 0,
                     error: message + (cached ? " (kept its last download)" : ""),
                     cached: Boolean(cached),
+                    through: guideThrough(cached),
                 });
             }
         } else {
@@ -240,6 +269,7 @@ export async function runGuide(
                 channels: cached!.channels.length,
                 programmes: countProgrammes(cached!),
                 cached: true,
+                through: guideThrough(cached),
             });
         }
         nextStates[lineup.id] = state;

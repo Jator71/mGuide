@@ -758,6 +758,10 @@
                             ];
                             if (summary.lastDownload) bits.push(`last download ${fmt(summary.lastDownload)}`);
                             if (summary.nextDownload) bits.push(`next ${fmt(summary.nextDownload)}`);
+                            if (summary.through) {
+                                const ahead = (Date.parse(summary.through) - Date.now()) / 86400e3;
+                                bits.push(`guide data through ${fmt(summary.through)} (${ahead.toFixed(1)} days)`);
+                            }
                             if (summary.lastError) bits.push(`last try failed: ${summary.lastError}`);
                             $(".downloads", root).textContent = bits.join(" · ");
                             $(".downloads", root).className = "downloads " + (summary.lastError ? "bad" : "muted");

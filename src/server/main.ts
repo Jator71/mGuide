@@ -139,6 +139,7 @@ function publicState() {
                 id: lineup.id,
                 refreshHours: lineupHours(lineup, settings),
                 lastDownload: state?.fetchedAt ?? null,
+                through: status.results.find((r) => r.id === lineup.id)?.through ?? null,
                 lastError: state?.ok === false ? (state.error ?? "failed") : null,
                 nextDownload:
                     lineup.enabled && lineup.selected.length
