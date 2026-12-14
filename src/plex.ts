@@ -5,18 +5,42 @@
  * EPG provider instead and are converted to the same shape as Gracenote grid
  * data, so XMLTV building and merging work unchanged.
  */
+import { randomUUID } from "node:crypto";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
 
 export const plexEpgBaseUrl = "https://epg.provider.plex.tv";
-export const plexAnonymousTokenUrl = "https://plex.tv/api/v2/users/anonymous";
+export const plexAnonymousTokenUrl = "https://clients.plex.tv/api/v2/users/anonymous";
+
+/** One client identifier per run, as the Plex web app uses. */
+const clientId = randomUUID().replace(/-/g, "");
+
+/** Query parameters the Plex web app sends with every request. */
+const plexParams: Record<string, string> = {
+    "X-Plex-Product": "Plex Web",
+    "X-Plex-Version": "4.145.1",
+    "X-Plex-Platform": "Chrome",
+    "X-Plex-Platform-Version": "132.0",
+    "X-Plex-Model": "standalone",
+    "X-Plex-Device": "Linux",
+    "X-Plex-Provider-Version": "7.2",
+    "X-Plex-Text-Format": "plain",
+    "X-Plex-Language": "en",
+    "X-Plex-Client-Identifier": clientId,
+};
 
 const plexHeaders = {
     Accept: "application/json",
-    "X-Plex-Product": "zap2xml",
-    "X-Plex-Client-Identifier": "zap2xml",
+    Origin: "https://app.plex.tv",
+    Referer: "https://app.plex.tv/",
     "x-plex-provider-version": "7.2",
+    "x-plex-client-identifier": clientId,
 };
+
+export function plexUrl(base: string, params: Record<string, string> = {}, token?: string): string {
+    const query = new URLSearchParams({ ...plexParams, ...params, ...(token ? { "X-Plex-Token": token } : {}) });
+    return `${base}${base.includes("?") ? "&" : "?"}${query.toString()}`;
+}
 
 export interface PlexChannel {
     gridKey: string;
@@ -47,7 +71,7 @@ interface PlexMetadata {
     Media?: PlexMedia[];
 }
 
-async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+async function getText(url: string, init: RequestInit = {}): Promise<string> {
     const response = await fetch(url, init);
     if (!response.ok) {
         const body = await response.text();
@@ -56,7 +80,24 @@ async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
                 `${response.status} ${response.statusText} - ${body.substring(0, 200)}`,
         );
     }
-    return (await response.json()) as T;
+    return response.text();
+}
+
+async function getJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+    return JSON.parse(await getText(url, init)) as T;
+}
+
+/** Plex answers the token request in JSON or XML depending on the day. */
+export function parseAuthToken(body: string): string | undefined {
+    try {
+        const parsed = JSON.parse(body) as { authToken?: unknown };
+        if (typeof parsed?.authToken === "string") {
+            return parsed.authToken;
+        }
+    } catch {
+        // not JSON
+    }
+    return body.match(/authToken="([^"]+)"/)?.[1];
 }
 
 /** Uses the configured token, or asks Plex for an anonymous one. */
@@ -66,12 +107,13 @@ export async function getPlexToken(config: Pick<ListingConfig, "plexToken">): Pr
     }
 
     try {
-        const data = await getJson<{ authToken?: string }>(plexAnonymousTokenUrl, {
+        const body = await getText(plexUrl(plexAnonymousTokenUrl), {
             method: "POST",
             headers: plexHeaders,
         });
-        if (data.authToken) {
-            return data.authToken;
+        const token = parseAuthToken(body);
+        if (token) {
+            return token;
         }
         throw new Error("no authToken in response");
     } catch (error) {
@@ -82,12 +124,46 @@ export async function getPlexToken(config: Pick<ListingConfig, "plexToken">): Pr
     }
 }
 
-export async function fetchPlexChannels(token: string): Promise<PlexChannel[]> {
+async function fetchChannelPage(token: string, genre?: string): Promise<PlexChannel[]> {
     const data = await getJson<{ MediaContainer?: { Channel?: PlexChannel[] } }>(
-        `${plexEpgBaseUrl}/lineups/plex/channels?X-Plex-Token=${encodeURIComponent(token)}`,
+        plexUrl(`${plexEpgBaseUrl}/lineups/plex/channels`, genre ? { genre } : {}, token),
         { headers: plexHeaders },
     );
     return data.MediaContainer?.Channel ?? [];
+}
+
+async function fetchGenres(token: string): Promise<string[]> {
+    const data = await getJson<{
+        MediaProvider?: { Feature?: { GridChannelFilter?: { identifier: string }[] }[] };
+    }>(plexUrl(`${plexEpgBaseUrl}/`, {}, token), { headers: plexHeaders });
+    const feature = data.MediaProvider?.Feature?.find((f) => Array.isArray(f.GridChannelFilter));
+    return feature?.GridChannelFilter?.map((g) => g.identifier) ?? [];
+}
+
+/**
+ * Lists Plex's free channels. The unfiltered list can come back empty for
+ * anonymous tokens, so fall back to walking each genre like the Plex app does.
+ */
+export async function fetchPlexChannels(token: string): Promise<PlexChannel[]> {
+    const all = await fetchChannelPage(token).catch(() => []);
+    if (all.length > 0) {
+        return all;
+    }
+
+    let genres = await fetchGenres(token).catch(() => [] as string[]);
+    if (genres.length === 0) {
+        genres = ["all", "news", "sports", "movies"];
+    }
+
+    const byKey = new Map<string, PlexChannel>();
+    for (const genre of genres) {
+        for (const channel of await fetchChannelPage(token, genre).catch(() => [])) {
+            if (channel.gridKey && !byKey.has(channel.gridKey)) {
+                byKey.set(channel.gridKey, channel);
+            }
+        }
+    }
+    return [...byKey.values()];
 }
 
 /** Picks channels by title, call sign or grid key (case-insensitive). Empty keeps all. */
@@ -187,10 +263,10 @@ function gridDates(timespanHours: number, now: Date): string[] {
 }
 
 async function fetchChannelGrid(token: string, channel: PlexChannel, date: string): Promise<PlexMetadata[]> {
-    const url =
-        `${plexEpgBaseUrl}/grid?channelGridKey=${encodeURIComponent(channel.gridKey)}` +
-        `&date=${date}&X-Plex-Token=${encodeURIComponent(token)}`;
-    const data = await getJson<{ MediaContainer?: { Metadata?: PlexMetadata[] } }>(url, { headers: plexHeaders });
+    const url = `${plexEpgBaseUrl}/grid?channelGridKey=${encodeURIComponent(channel.gridKey)}&date=${date}`;
+    const data = await getJson<{ MediaContainer?: { Metadata?: PlexMetadata[] } }>(url, {
+        headers: { ...plexHeaders, "x-plex-token": token },
+    });
     return data.MediaContainer?.Metadata ?? [];
 }
 

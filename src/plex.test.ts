@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListingConfig } from "./config.js";
-import { getPlexListings, getPlexToken, plexMetadataToEvents, selectPlexChannels, type PlexChannel } from "./plex.js";
+import {
+    fetchPlexChannels,
+    getPlexListings,
+    getPlexToken,
+    parseAuthToken,
+    plexMetadataToEvents,
+    selectPlexChannels,
+    type PlexChannel,
+} from "./plex.js";
 import { buildXmltv } from "./xmltv.js";
 
 const mockFetch = vi.fn();
@@ -117,5 +125,40 @@ describe("plex", () => {
         expect(xml).toContain("<title>Heartland</title>");
         expect(xml).toContain("<sub-title>Riders on the Storm</sub-title>");
         expect(xml).toContain('<icon src="https://img/ep.jpg" />');
+    });
+
+    it("reads the anonymous token from JSON or XML", () => {
+        expect(parseAuthToken('{"authToken":"J"}')).toBe("J");
+        expect(parseAuthToken('<user id="1" authToken="X1" />')).toBe("X1");
+        expect(parseAuthToken("nothing")).toBeUndefined();
+    });
+
+    it("asks clients.plex.tv for the anonymous token with Plex web parameters", async () => {
+        mockFetch.mockResolvedValueOnce(json({ authToken: "ANON" }));
+        await getPlexToken({});
+        const url = mockFetch.mock.calls[0]![0] as string;
+        expect(url).toMatch(/^https:\/\/clients\.plex\.tv\/api\/v2\/users\/anonymous\?/);
+        expect(url).toContain("X-Plex-Client-Identifier=");
+        expect(url).toContain("X-Plex-Product=Plex+Web");
+    });
+
+    it("walks genres when the unfiltered channel list is empty", async () => {
+        mockFetch.mockImplementation(async (url: string) => {
+            if (url.includes("/lineups/plex/channels") && url.includes("genre=news")) {
+                return json({ MediaContainer: { Channel: [channels[0], channels[1]] } });
+            }
+            if (url.includes("/lineups/plex/channels") && url.includes("genre=movies")) {
+                return json({ MediaContainer: { Channel: [channels[1], channels[2]] } });
+            }
+            if (url.includes("/lineups/plex/channels")) {
+                return json({ MediaContainer: { Channel: [] } });
+            }
+            return json({
+                MediaProvider: { Feature: [{ GridChannelFilter: [{ identifier: "news" }, { identifier: "movies" }] }] },
+            });
+        });
+
+        const result = await fetchPlexChannels("T");
+        expect(result.map((c) => c.gridKey)).toEqual(["abc", "def", "ghi"]);
     });
 });

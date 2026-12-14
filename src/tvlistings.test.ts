@@ -379,4 +379,39 @@ describe("getTVListingsWithLookup", () => {
         await expect(getTVListingsWithLookup({ ...streamingConfig, postalCode: "-" })).rejects.toThrow(/postalCode/);
         expect(mockFetch).toHaveBeenCalledTimes(1);
     });
+
+    it("treats Gracenote's 400 'No channels available' as a lineup mismatch and retries", async () => {
+        mockFetch
+            .mockResolvedValueOnce({
+                ok: false,
+                status: 400,
+                statusText: "Bad Request",
+                text: async () => JSON.stringify(noChannels),
+            })
+            .mockResolvedValueOnce(
+                jsonResponse({
+                    Providers: [
+                        {
+                            type: "SATELLITE",
+                            device: "X",
+                            lineupId: "USA-DITV-DEFAULT",
+                            name: "DIRECTV",
+                            location: "USA",
+                            headendId: "DITV",
+                        },
+                    ],
+                }),
+            )
+            .mockResolvedValueOnce(jsonResponse(mockGridApiResponse));
+
+        const result = await getTVListingsWithLookup({
+            ...streamingConfig,
+            lineupId: "USA-DITV-DEFAULT",
+            headendId: "DITV",
+            device: "-",
+        });
+
+        expect(result.channels).toHaveLength(1);
+        expect(mockFetch.mock.calls[2]![0]).toContain("device=X");
+    });
 });

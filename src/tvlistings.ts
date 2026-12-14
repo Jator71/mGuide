@@ -68,6 +68,15 @@ interface RawGridApiResponse {
     message?: string;
 }
 
+function parseApiMessage(body: string): string | undefined {
+    try {
+        const parsed = JSON.parse(body) as { message?: unknown };
+        return typeof parsed?.message === "string" ? parsed.message : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 function buildUrl(config: ListingConfig, time: number, timespan: number): string {
     // Build query string in a fixed order; timezone is intentionally left blank.
     const orderedParams: Array<[string, string]> = [
@@ -115,6 +124,14 @@ export async function getTVListings(config: ListingConfig): Promise<GridApiRespo
             .then(async (response) => {
                 if (!response.ok) {
                     const errorBody = await response.text();
+                    // Gracenote sends "No channels available" as a 400 with a JSON message.
+                    const apiMessage = parseApiMessage(errorBody);
+                    if (apiMessage && /no channels/i.test(apiMessage)) {
+                        throw new NoChannelsError(
+                            `Gracenote returned no channels for lineupId=${config.lineupId} headendId=${config.headendId} device=${config.device}: ${apiMessage}`,
+                            apiMessage,
+                        );
+                    }
                     throw new Error(
                         `Failed to fetch URL ${url}: ${response.status} ${response.statusText} - ${errorBody.substring(0, 200)}...`,
                     );
