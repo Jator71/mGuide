@@ -16,6 +16,7 @@ export const sourceLabels: Record<ListingSource, string> = {
     tcl: "TCL TV+",
     xumo: "Xumo Play",
     samsung: "Samsung TV Plus",
+    localnow: "Local Now",
     rakuten: "Rakuten TV",
     xmltv: "XMLTV",
 };

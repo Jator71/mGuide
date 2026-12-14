@@ -23,7 +23,7 @@ Options:
 --findLineups           List the lineups Gracenote offers for --country/--postalCode and exit
 --channels=LIST         Only keep these channels: call signs, numbers, IDs or names, comma separated
 --listChannels          Print the channels of each listing (use it to build --channels) and exit
---source=SRC            gracenote (default), plex, pluto, stirr, lg, tcl, xumo, samsung, rakuten
+--source=SRC            gracenote (default), plex, pluto, stirr, lg, tcl, xumo, samsung, localnow, rakuten
                         or xmltv (free streaming channels; xmltv needs --url)
 --url=URL               XMLTV file to read for --source=xmltv
 --plexToken=TOKEN       Plex token for --source=plex (default: anonymous token)

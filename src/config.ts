@@ -76,6 +76,7 @@ export const listingSources = [
     "tcl",
     "xumo",
     "samsung",
+    "localnow",
     "rakuten",
     "xmltv",
 ] as const;

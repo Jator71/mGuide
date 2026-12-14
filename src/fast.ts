@@ -1,6 +1,6 @@
 /**
  * Free ad-supported streaming (FAST) services: Stirr, LG Channels, TCL TV+,
- * Xumo, Samsung TV Plus, Rakuten TV, or any XMLTV URL.
+ * Xumo, Local Now, Samsung TV Plus, Rakuten TV, or any XMLTV URL.
  *
  * Stirr and LG Channels are read from their own guide APIs (LG falls back to
  * a community-published copy). The others have no open guide API, so they use
@@ -51,6 +51,11 @@ export const fastSources = {
         note: "i.mjh.nz US guide, with BuddyChewChew/samsungtvplus as fallback",
         xmltvUrl: "https://i.mjh.nz/SamsungTVPlus/us.xml.gz",
         fallback: { url: `${published}/samsungtvplus/main/output/samsung_tvplus.xml`, idPrefix: "US" },
+    },
+    localnow: {
+        label: "Local Now",
+        note: "community-published guide (BuddyChewChew/localnow-playlist-generator)",
+        xmltvUrl: `${published}/localnow-playlist-generator/refs/heads/main/epg.xml`,
     },
     rakuten: {
         label: "Rakuten TV",
