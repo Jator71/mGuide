@@ -1,5 +1,5 @@
 /**
- * zap2xml web admin: lineups, channel picking, schedule, and the XMLTV files
+ * mXML web admin (built on zap2xml): lineups, channel picking, schedule, and the XMLTV files
  * Dispatcharr (or any XMLTV client) downloads.
  */
 import { existsSync } from "node:fs";
@@ -263,7 +263,7 @@ const server = Bun.serve({
         if (!authorized(req)) {
             return new Response("Login required", {
                 status: 401,
-                headers: { "WWW-Authenticate": 'Basic realm="zap2xml admin"' },
+                headers: { "WWW-Authenticate": 'Basic realm="mXML admin"' },
             });
         }
 
@@ -286,5 +286,5 @@ const server = Bun.serve({
     },
 });
 
-console.log(`zap2xml admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`);
+console.log(`mXML admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`);
 console.log(`Guide URL: http://<server-ip>:${server.port}/xmltv/${mergedName}.xml.gz`);

@@ -12,9 +12,9 @@ See the [Wiki](https://github.com/JCBird1012/zap2xml/wiki) for guides on [Instal
 
 Need help? See [Finding a lineup](https://github.com/JCBird1012/zap2xml/wiki/Finding-a-Lineup-ID) or [Dish and DirecTV lineups](https://github.com/JCBird1012/zap2xml/wiki/US-Dish-Directv-Lineups), or drop a line in the [Discussions](https://github.com/JCBird1012/zap2xml/discussions).
 
-## Web admin in Docker (port 7171)
+## mXML: web admin in Docker (port 7171)
 
-The Docker image now starts a small web admin by default. It builds the guide on a
+mXML is the web admin the Docker image starts by default. It builds the guide on a
 schedule and serves the files over HTTP, so Dispatcharr (or Plex, Jellyfin, Channels)
 can download them.
 
