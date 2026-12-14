@@ -46,6 +46,7 @@ const validCountries = [
 const defaultBaseUrl = "https://tvlistings.gracenote.com/api/grid";
 const listingSpecificCliOptions = [
     "source",
+    "url",
     "lineupId",
     "headendId",
     "device",
@@ -56,6 +57,7 @@ const listingSpecificCliOptions = [
 ] as const;
 const listingSpecificEnvVars = [
     "SOURCE",
+    "XMLTV_URL",
     "LINEUP_ID",
     "HEADEND_ID",
     "DEVICE",
@@ -65,7 +67,18 @@ const listingSpecificEnvVars = [
     "OUTPUT_FILE",
 ] as const;
 
-export const listingSources = ["gracenote", "plex", "pluto"] as const;
+export const listingSources = [
+    "gracenote",
+    "plex",
+    "pluto",
+    "stirr",
+    "lg",
+    "tcl",
+    "xumo",
+    "samsung",
+    "rakuten",
+    "xmltv",
+] as const;
 export type ListingSource = (typeof listingSources)[number];
 
 /** Gracenote's own default `pref` value, used when none is configured. */
@@ -90,6 +103,8 @@ export interface ListingConfig extends XmltvOptions {
     channels: string[];
     /** Plex token for source "plex" (optional; an anonymous token is used otherwise). */
     plexToken?: string;
+    /** XMLTV file URL for source "xmltv". */
+    url?: string;
     baseUrl: string;
     lineupId: string;
     headendId: string;
@@ -187,6 +202,7 @@ const ListingInputSchema = v.strictObject({
     source: OptionalStringInputSchema,
     channels: ChannelListInputSchema,
     plexToken: OptionalStringInputSchema,
+    url: OptionalStringInputSchema,
     baseUrl: OptionalStringInputSchema,
     lineupId: OptionalStringInputSchema,
     headendId: OptionalStringInputSchema,
@@ -243,6 +259,7 @@ const ListingConfigSchema = v.pipe(
             v.transform((value): string[] => parseChannelList(value)),
         ),
         plexToken: optionalStringConfigField(),
+        url: optionalStringConfigField(),
         baseUrl: stringConfigField(defaultBaseUrl),
         lineupId: v.optional(StringLikeSchema),
         headendId: optionalStringConfigField(),
@@ -467,6 +484,7 @@ function getSingleListingEnvOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
             source: getEnvValue("SOURCE"),
+            url: getEnvValue("XMLTV_URL"),
             channels: getEnvValue("CHANNELS"),
             lineupId: getEnvValue("LINEUP_ID"),
             headendId: getEnvValue("HEADEND_ID"),
@@ -483,6 +501,7 @@ function getSingleListingCliOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
             source: getArgValue("source"),
+            url: getArgValue("url"),
             channels: getArgValue("channels"),
             lineupId: getArgValue("lineupId"),
             headendId: getArgValue("headendId"),

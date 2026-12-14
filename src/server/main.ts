@@ -17,6 +17,7 @@ import {
     outputDir,
     refreshChoices,
     saveSettings,
+    sourceLabels,
     type Lineup,
     type Settings,
 } from "./store.js";
@@ -113,6 +114,7 @@ function publicState() {
     return {
         settings,
         choices: { refreshHours: refreshChoices, days: dayChoices },
+        sources: sourceLabels,
         status: { ...status, nextRun: nextRunAt().toISOString() },
         files: listOutputFiles(),
         mergedName,

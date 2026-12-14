@@ -26,7 +26,10 @@ docker compose up -d --build
 Open `http://<server-ip>:7171/` and:
 
 - **Schedule**: refresh every 1, 3, 6, 12 or 24 hours, and pull 1, 3, 7 or 14 days of guide data.
-- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Plex free channels, or Pluto TV.
+- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Plex free channels, Pluto TV,
+  Stirr, LG Channels, TCL TV+, Xumo Play, Samsung TV Plus, Rakuten TV, or any XMLTV URL.
+  Stirr and LG come from their own guide APIs. TCL, Xumo, Samsung and Rakuten have no open guide API,
+  so they use XMLTV files that community projects publish and refresh daily (LG uses one as a fallback).
 - **Lineups**: open one to see its channels (name, number, Gracenote ID, key/call sign) and tick
   the ones to include. Lineups with nothing ticked are skipped.
 - **Build guide now** runs a build right away; otherwise it follows the schedule.

@@ -8,6 +8,7 @@ import { resolveListing, type ListingConfig } from "../config.js";
 import { getTVListingsWithLookup } from "../tvlistings.js";
 import { fetchPlexChannels, getPlexToken } from "../plex.js";
 import { openPlutoSession, selectPlutoChannels } from "../pluto.js";
+import { fetchFastChannels, isFastSource } from "../fast.js";
 import { cacheDir, writeAtomic, type Lineup } from "./store.js";
 
 export interface ChannelRow {
@@ -21,6 +22,8 @@ export interface ChannelRow {
     key: string;
     /** Other values a saved selection may use for this channel. */
     aliases: string[];
+    /** False when the source lists the channel but has no guide data for it. */
+    guide?: boolean;
 }
 
 export interface ChannelCache {
@@ -41,6 +44,7 @@ export function toListingConfig(
         device: lineup.device,
         country: lineup.country,
         postalCode: lineup.postalCode,
+        url: lineup.url,
         plexToken: process.env["PLEX_TOKEN"] || undefined,
         userAgent: process.env["USER_AGENT"] || undefined,
         baseUrl: process.env["BASE_URL"] || undefined,
@@ -61,6 +65,19 @@ export async function fetchChannelRows(lineup: Lineup): Promise<ChannelRow[]> {
                 aliases: [c.title, c.callSign ?? ""],
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    if (isFastSource(lineup.source)) {
+        const channels = await fetchFastChannels(lineup.source, lineup.url);
+        return channels.map((c) => ({
+            id: c.id,
+            name: c.name,
+            number: c.number,
+            gracenoteId: "",
+            key: c.id,
+            aliases: [c.name, c.number],
+            guide: c.programmes.length > 0,
+        }));
     }
 
     if (lineup.source === "pluto") {

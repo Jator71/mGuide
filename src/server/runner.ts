@@ -8,6 +8,7 @@ import { gzipSync } from "node:zlib";
 import { filterChannels } from "../channelfilter.js";
 import { getPlexListings } from "../plex.js";
 import { getPlutoListings } from "../pluto.js";
+import { getFastListings, isFastSource } from "../fast.js";
 import { getTVListingsWithLookup, type GridApiResponse } from "../tvlistings.js";
 import { mergeListings, type MergeListingInput } from "../merge.js";
 import { buildXmltv } from "../xmltv.js";
@@ -81,6 +82,7 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
     });
     if (config.source === "plex") return getPlexListings(config);
     if (config.source === "pluto") return getPlutoListings(config);
+    if (isFastSource(config.source)) return getFastListings(config);
 
     const data = await getTVListingsWithLookup(config);
     const { data: filtered, unmatched } = filterChannels(data, config.channels);

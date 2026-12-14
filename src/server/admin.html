@@ -305,9 +305,22 @@
                             <option value="gracenote">Gracenote (cable, satellite, antenna)</option>
                             <option value="plex">Plex free channels</option>
                             <option value="pluto">Pluto TV</option>
+                            <option value="stirr">Stirr</option>
+                            <option value="lg">LG Channels</option>
+                            <option value="tcl">TCL TV+</option>
+                            <option value="xumo">Xumo Play</option>
+                            <option value="samsung">Samsung TV Plus</option>
+                            <option value="rakuten">Rakuten TV</option>
+                            <option value="xmltv">Other XMLTV URL</option>
                         </select>
                     </label>
                     <label>Name <input id="newName" placeholder="e.g. DirecTV channels" /></label>
+                </div>
+                <div id="urlFields" class="hidden" style="margin-top: 12px">
+                    <label
+                        >XMLTV URL (.xml or .xml.gz)
+                        <input id="newUrl" size="70" placeholder="https://example.com/epg.xml.gz"
+                    /></label>
                 </div>
                 <div id="gracenoteFields" style="margin-top: 12px">
                     <div class="row">
@@ -408,13 +421,14 @@
                 return data;
             }
             const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
-            const sourceLabel = { gracenote: "Gracenote", plex: "Plex", pluto: "Pluto TV" };
+            let sourceLabel = { gracenote: "Gracenote", plex: "Plex", pluto: "Pluto TV" };
 
             let state = null;
             const panels = new Map(); // lineup id -> panel controller
 
             function renderState(next) {
                 state = next;
+                if (state.sources) sourceLabel = state.sources;
                 const s = state.status;
                 const base = location.origin;
                 $("#mainUrl").textContent = `${base}/xmltv/${state.mergedName}.xml.gz`;
@@ -548,7 +562,13 @@
                             el("td", { textContent: r.name }),
                             el("td", { className: "num", textContent: r.number }),
                             el("td", { className: "num", textContent: r.gracenoteId }),
-                            el("td", { textContent: r.key }),
+                            el(
+                                "td",
+                                { textContent: r.key },
+                                r.guide === false
+                                    ? el("span", { className: "warn", textContent: " (no guide data)" })
+                                    : "",
+                            ),
                         );
                         tr.addEventListener("click", (e) => {
                             if (e.target !== box) {
@@ -641,7 +661,7 @@
                         $(".detail", root).textContent =
                             next.source === "gracenote"
                                 ? `${next.lineupId}${next.headendId ? " · headend " + next.headendId : ""}${next.device ? " · device " + next.device : ""}${next.postalCode && next.postalCode !== "-" ? " · " + next.postalCode : ""}`
-                                : "";
+                                : next.url || "";
                         if (!next.enabled) $(".detail", root).textContent += " (not included)";
                         $(".enabled", root).checked = next.enabled;
                         if (document.activeElement !== $(".rename", root)) $(".rename", root).value = next.name;
@@ -675,6 +695,7 @@
 
             $("#newSource").addEventListener("change", () => {
                 $("#gracenoteFields").classList.toggle("hidden", $("#newSource").value !== "gracenote");
+                $("#urlFields").classList.toggle("hidden", $("#newSource").value !== "xmltv");
             });
             $("#findLineups").addEventListener("click", async () => {
                 const box = $("#providers");
@@ -733,6 +754,13 @@
             $("#addLineup").addEventListener("click", async () => {
                 const source = $("#newSource").value;
                 const body = { source, name: $("#newName").value };
+                if (source === "xmltv") {
+                    body.url = $("#newUrl").value.trim();
+                    if (!/^https?:\/\//.test(body.url)) {
+                        $("#addMsg").textContent = "Enter the XMLTV file's http(s) URL.";
+                        return;
+                    }
+                }
                 if (source === "gracenote") {
                     Object.assign(body, {
                         country: $("#newCountry").value,
@@ -755,7 +783,8 @@
                         panel.root.open = true;
                         panel.root.scrollIntoView({ behavior: "smooth" });
                     }
-                    for (const id of ["newName", "newLineupId", "newHeadendId", "newDevice"]) $("#" + id).value = "";
+                    for (const id of ["newName", "newLineupId", "newHeadendId", "newDevice", "newUrl"])
+                        $("#" + id).value = "";
                     $("#providers").replaceChildren();
                 } catch (err) {
                     $("#addMsg").textContent = err.message;

@@ -7,6 +7,19 @@ import { randomUUID } from "node:crypto";
 import { parse } from "yaml";
 import { listingSources, type ListingSource } from "../config.js";
 
+export const sourceLabels: Record<ListingSource, string> = {
+    gracenote: "Gracenote",
+    plex: "Plex",
+    pluto: "Pluto TV",
+    stirr: "Stirr",
+    lg: "LG Channels",
+    tcl: "TCL TV+",
+    xumo: "Xumo Play",
+    samsung: "Samsung TV Plus",
+    rakuten: "Rakuten TV",
+    xmltv: "XMLTV",
+};
+
 export const refreshChoices = [1, 3, 6, 12, 24] as const;
 export const dayChoices = [1, 3, 7, 14] as const;
 
@@ -21,6 +34,8 @@ export interface Lineup {
     device?: string;
     country: string;
     postalCode: string;
+    /** XMLTV file URL (source "xmltv" only). */
+    url?: string;
     /**
      * Channels to include. Each entry is matched against the channel's ID,
      * call sign, number or name, so lists imported from YAML work too. The
@@ -75,13 +90,16 @@ export function cleanLineup(input: Partial<Lineup>): Lineup {
     const str = (value: unknown) => (value === undefined || value === null ? "" : String(value).trim());
     const lineup: Lineup = {
         id: str(input.id) || randomUUID().slice(0, 8),
-        name: str(input.name) || (source === "gracenote" ? str(input.lineupId) || "Gracenote lineup" : source),
+        name:
+            str(input.name) ||
+            (source === "gracenote" ? str(input.lineupId) || "Gracenote lineup" : sourceLabels[source]),
         source,
         enabled: input.enabled !== false,
         country: str(input.country).toUpperCase() || "USA",
         postalCode: str(input.postalCode) || "-",
         selected: Array.isArray(input.selected) ? [...new Set(input.selected.map(str).filter(Boolean))] : [],
     };
+    if (source === "xmltv" && str(input.url)) lineup.url = str(input.url);
     if (source === "gracenote") {
         lineup.lineupId = str(input.lineupId) || `${lineup.country}-lineupId-DEFAULT`;
         if (str(input.headendId)) lineup.headendId = str(input.headendId);
@@ -108,6 +126,7 @@ interface YamlListing {
     device?: string;
     country?: string;
     postalCode?: string | number;
+    url?: string;
     channels?: Array<string | number> | string;
 }
 
@@ -128,6 +147,7 @@ export function lineupsFromYaml(text: string): Lineup[] {
             device: item.device,
             country: item.country,
             postalCode: item.postalCode?.toString(),
+            url: item.url,
             selected: channels.map((c) => c.trim()).filter(Boolean),
         });
     });
