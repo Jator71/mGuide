@@ -7,6 +7,7 @@
  * the Gracenote grid shape so XMLTV output and merging work unchanged.
  */
 import { randomUUID } from "node:crypto";
+import { pickArtwork, type Artwork } from "./artwork.js";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
 
@@ -41,6 +42,7 @@ export interface PlutoTimeline {
         clip?: { originalReleaseDate?: string };
         series?: { name?: string; type?: string; tile?: { path?: string } };
         poster?: { path?: string };
+        poster16_9?: { path?: string };
         thumbnail?: { path?: string };
         featuredImage?: { path?: string };
     };
@@ -191,7 +193,11 @@ export function selectPlutoChannels(
     return { selected, unmatched };
 }
 
-export function plutoTimelineToEvent(item: PlutoTimeline, channel: PlutoChannel): Event | null {
+export function plutoTimelineToEvent(
+    item: PlutoTimeline,
+    channel: PlutoChannel,
+    artwork: Artwork = "auto",
+): Event | null {
     const start = new Date(item.start);
     const stop = new Date(item.stop);
     if (isNaN(start.getTime()) || isNaN(stop.getTime()) || stop <= start) {
@@ -213,7 +219,16 @@ export function plutoTimelineToEvent(item: PlutoTimeline, channel: PlutoChannel)
         duration: Math.round((stop.getTime() - start.getTime()) / 60000).toString(),
         startTime: start.toISOString(),
         endTime: stop.toISOString(),
-        thumbnail: ep.series?.tile?.path || ep.featuredImage?.path || ep.poster?.path || ep.thumbnail?.path || null,
+        thumbnail: pickArtwork(
+            [
+                { url: ep.series?.tile?.path, shape: "landscape" },
+                { url: ep.featuredImage?.path, shape: "landscape" },
+                { url: ep.poster?.path, shape: "portrait" },
+                { url: ep.poster16_9?.path, shape: "landscape" },
+                { url: ep.thumbnail?.path, shape: "landscape" },
+            ],
+            artwork,
+        ),
         channelNo: channel.number ? String(channel.number) : "",
         seriesId: "",
         rating: ep.rating && ep.rating !== "Not Rated" ? ep.rating : null,
@@ -306,7 +321,7 @@ export async function getPlutoListings(config: ListingConfig, now = new Date()):
         const seen = new Set<string>();
         const events: Event[] = [];
         for (const item of timelines.get(plutoChannel.id) ?? []) {
-            const event = plutoTimelineToEvent(item, plutoChannel);
+            const event = plutoTimelineToEvent(item, plutoChannel, config.artwork);
             if (event && !seen.has(event.startTime)) {
                 seen.add(event.startTime);
                 events.push(event);

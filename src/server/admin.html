@@ -368,6 +368,10 @@ docker compose up -d --build</pre
                         >Days of guide data
                         <select id="days"></select
                     ></label>
+                    <label title="Uses this shape when the source has it, otherwise whatever image it has"
+                        >Programme artwork
+                        <select id="artwork"></select
+                    ></label>
                     <button id="saveSchedule" style="align-self: end">Save</button>
                     <span id="scheduleSaved" class="ok hidden" style="align-self: end">Saved</span>
                 </div>
@@ -579,6 +583,12 @@ docker compose up -d --build</pre
             let state = null;
             const panels = new Map(); // lineup id -> panel controller
 
+            const artworkLabels = {
+                auto: "Source default",
+                portrait: "Portrait (posters)",
+                landscape: "Landscape (banners)",
+            };
+
             function renderVersion(version, update) {
                 if (!version) return;
                 $("#version").textContent = `v${version}`;
@@ -645,12 +655,17 @@ docker compose up -d --build</pre
                 for (const [id, choices] of [
                     ["refreshHours", state.choices.refreshHours],
                     ["days", state.choices.days],
+                    ["artwork", state.choices.artwork ?? []],
                 ]) {
                     const select = $("#" + id);
                     if (!select.options.length) {
                         for (const c of choices) {
                             const label =
-                                id === "days" ? `${c} day${c > 1 ? "s" : ""}` : `${c} hour${c > 1 ? "s" : ""}`;
+                                id === "artwork"
+                                    ? artworkLabels[c] || c
+                                    : id === "days"
+                                      ? `${c} day${c > 1 ? "s" : ""}`
+                                      : `${c} hour${c > 1 ? "s" : ""}`;
                             select.append(el("option", { value: c, textContent: label }));
                         }
                         select.value = state.settings[id];
@@ -1054,7 +1069,11 @@ docker compose up -d --build</pre
                 renderState(
                     await api("settings", {
                         method: "PUT",
-                        body: { refreshHours: Number($("#refreshHours").value), days: Number($("#days").value) },
+                        body: {
+                            refreshHours: Number($("#refreshHours").value),
+                            days: Number($("#days").value),
+                            artwork: $("#artwork").value || undefined,
+                        },
                     }),
                 );
                 $("#scheduleSaved").classList.remove("hidden");

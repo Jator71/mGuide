@@ -34,7 +34,7 @@ export interface ChannelCache {
 /** Builds the zap2xml listing config for a lineup. */
 export function toListingConfig(
     lineup: Lineup,
-    extra: { timespan?: string; timezone?: string; channels?: string[]; outputFile?: string } = {},
+    extra: { timespan?: string; timezone?: string; channels?: string[]; outputFile?: string; artwork?: string } = {},
 ): ListingConfig {
     return resolveListing({
         name: lineup.name,
