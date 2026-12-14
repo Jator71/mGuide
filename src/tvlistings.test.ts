@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListingConfig } from "./config.js";
 import type { GridApiResponse } from "./tvlistings.js";
-import { getTVListings } from "./tvlistings.js";
+import { getTVListings, getTVListingsWithLookup, NoChannelsError } from "./tvlistings.js";
 
 // Mock fetch globally
 const mockFetch = vi.fn();
@@ -11,6 +11,7 @@ const mockConfig: ListingConfig = {
     baseUrl: "https://tvlistings.gracenote.com/api/grid",
     lineupId: "USA-GA42500-X",
     headendId: "GA42500",
+    device: "X",
     timespan: "6",
     country: "USA",
     postalCode: "30309",
@@ -242,5 +243,140 @@ describe("getTVListings", () => {
         });
 
         await expect(getTVListings(mockConfig)).rejects.toThrow("Unexpected token < in JSON at position 0");
+    });
+});
+
+describe("getTVListingsWithLookup", () => {
+    const noChannels = {
+        message: "No channels available. Please remove any channel filters are in place under Grid Preferences.",
+    };
+    const streamingConfig: ListingConfig = {
+        ...mockConfig,
+        lineupId: "USA-PHILO-X",
+        headendId: "PHILO",
+        device: "X",
+        timespan: "6",
+        postalCode: "30309",
+    };
+    const jsonResponse = (body: unknown) => ({ ok: true, json: async () => body });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("reports the API message as a NoChannelsError instead of crashing", async () => {
+        mockFetch.mockResolvedValueOnce(jsonResponse(noChannels));
+        await expect(getTVListings(streamingConfig)).rejects.toBeInstanceOf(NoChannelsError);
+    });
+
+    it("sends the configured pref and device", async () => {
+        mockFetch.mockResolvedValueOnce(jsonResponse(mockGridApiResponse));
+        await getTVListings({ ...streamingConfig, pref: "m,p", device: "-" });
+        const url = mockFetch.mock.calls[0]![0] as string;
+        expect(url).toContain("pref=m%2Cp");
+        expect(url).toContain("device=-");
+    });
+
+    it("defaults pref to 16,128", async () => {
+        mockFetch.mockResolvedValueOnce(jsonResponse(mockGridApiResponse));
+        await getTVListings(streamingConfig);
+        expect(mockFetch.mock.calls[0]![0]).toContain("pref=16%2C128");
+    });
+
+    it("does not look anything up when the first fetch works", async () => {
+        mockFetch.mockResolvedValueOnce(jsonResponse(mockGridApiResponse));
+        const result = await getTVListingsWithLookup(streamingConfig);
+        expect(result.channels).toHaveLength(1);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("retries with the provider's exact lineup parameters", async () => {
+        mockFetch
+            .mockResolvedValueOnce(jsonResponse(noChannels))
+            .mockResolvedValueOnce(
+                jsonResponse({
+                    Providers: [
+                        {
+                            type: "CABLE",
+                            device: "X",
+                            lineupId: "USA-GA42500-DEFAULT",
+                            name: "Comcast",
+                            location: "Atlanta",
+                            headendId: "GA42500",
+                        },
+                        {
+                            type: "STREAMING",
+                            device: " ",
+                            lineupId: "USA-PHILO-DEFAULT",
+                            name: "Philo",
+                            location: "",
+                            headendId: "PHILO",
+                        },
+                    ],
+                }),
+            )
+            .mockResolvedValueOnce(jsonResponse(mockGridApiResponse));
+
+        const result = await getTVListingsWithLookup(streamingConfig);
+
+        expect(result.channels).toHaveLength(1);
+        expect(mockFetch.mock.calls[1]![0]).toBe(
+            "https://tvlistings.gracenote.com/gapzap_webapi/api/Providers/getPostalCodeProviders/USA/30309/gapzap/en",
+        );
+        const retryUrl = mockFetch.mock.calls[2]![0] as string;
+        expect(retryUrl).toContain("lineupId=USA-PHILO-DEFAULT");
+        expect(retryUrl).toContain("headendId=PHILO");
+        expect(retryUrl).toContain("device=-");
+    });
+
+    it("falls back to pref=- when the provider's parameters still return nothing", async () => {
+        mockFetch
+            .mockResolvedValueOnce(jsonResponse(noChannels))
+            .mockResolvedValueOnce(
+                jsonResponse({
+                    Providers: [
+                        {
+                            type: "STREAMING",
+                            device: "-",
+                            lineupId: "USA-PHILO-DEFAULT",
+                            name: "Philo",
+                            location: "",
+                            headendId: "PHILO",
+                        },
+                    ],
+                }),
+            )
+            .mockResolvedValueOnce(jsonResponse(noChannels))
+            .mockResolvedValueOnce(jsonResponse(mockGridApiResponse));
+
+        const result = await getTVListingsWithLookup(streamingConfig);
+
+        expect(result.channels).toHaveLength(1);
+        expect(mockFetch.mock.calls[3]![0]).toContain("pref=-");
+    });
+
+    it("lists the available providers when none match", async () => {
+        mockFetch.mockResolvedValueOnce(jsonResponse(noChannels)).mockResolvedValueOnce(
+            jsonResponse({
+                Providers: [
+                    {
+                        type: "OTA",
+                        device: "-",
+                        lineupId: "USA-lineupId-DEFAULT",
+                        name: "Local Over the Air Broadcast",
+                        location: "",
+                        headendId: "lineupId",
+                    },
+                ],
+            }),
+        );
+
+        await expect(getTVListingsWithLookup(streamingConfig)).rejects.toThrow(/Local Over the Air Broadcast/);
+    });
+
+    it("asks for a postal code when none is set", async () => {
+        mockFetch.mockResolvedValueOnce(jsonResponse(noChannels));
+        await expect(getTVListingsWithLookup({ ...streamingConfig, postalCode: "-" })).rejects.toThrow(/postalCode/);
+        expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 });

@@ -1,4 +1,19 @@
-import type { ListingConfig } from "./config.js";
+import { defaultPref, type ListingConfig } from "./config.js";
+import { fetchProviders, formatProviders, matchProvider } from "./providers.js";
+
+/**
+ * Gracenote answers HTTP 200 with `{"message": "No channels available..."}`
+ * (and no `channels` array) when it does not recognise the lineup parameters.
+ */
+export class NoChannelsError extends Error {
+    constructor(
+        message: string,
+        readonly apiMessage: string,
+    ) {
+        super(message);
+        this.name = "NoChannelsError";
+    }
+}
 
 export interface Program {
     title: string;
@@ -48,6 +63,11 @@ export interface GridApiResponse {
     channels: Channel[];
 }
 
+interface RawGridApiResponse {
+    channels?: Channel[];
+    message?: string;
+}
+
 function buildUrl(config: ListingConfig, time: number, timespan: number): string {
     // Build query string in a fixed order; timezone is intentionally left blank.
     const orderedParams: Array<[string, string]> = [
@@ -56,11 +76,11 @@ function buildUrl(config: ListingConfig, time: number, timespan: number): string
         ["headendId", config.headendId],
         ["country", config.country],
         ["timezone", ""], // no longer used
-        ["device", config.lineupId.includes("X") ? "X" : "-"],
+        ["device", config.device],
         ["postalCode", config.postalCode],
         ["isOverride", "true"],
         ["time", time.toString()],
-        ["pref", "16,128"],
+        ["pref", config.pref || defaultPref],
         ["userId", "-"],
         ["aid", "chi"],
         ["languagecode", "en-us"],
@@ -99,9 +119,17 @@ export async function getTVListings(config: ListingConfig): Promise<GridApiRespo
                         `Failed to fetch URL ${url}: ${response.status} ${response.statusText} - ${errorBody.substring(0, 200)}...`,
                     );
                 }
-                return response.json() as Promise<GridApiResponse>;
+                return response.json() as Promise<RawGridApiResponse>;
             })
-            .then((chunkData: GridApiResponse) => {
+            .then((raw: RawGridApiResponse) => {
+                if (!raw || !Array.isArray(raw.channels)) {
+                    const apiMessage = raw?.message ?? JSON.stringify(raw).substring(0, 200);
+                    throw new NoChannelsError(
+                        `Gracenote returned no channels for lineupId=${config.lineupId} headendId=${config.headendId} device=${config.device}: ${apiMessage}`,
+                        apiMessage,
+                    );
+                }
+                const chunkData = raw as GridApiResponse;
                 console.log(`Chunk ${offset / chunkHours + 1} returned ${chunkData.channels.length} channels`);
                 for (const newChannel of chunkData.channels) {
                     const processedEvents = newChannel.events.map((event) => {
@@ -142,7 +170,9 @@ export async function getTVListings(config: ListingConfig): Promise<GridApiRespo
                 }
             })
             .catch((fetchError) => {
-                console.error(`Error fetching chunk ${offset / chunkHours + 1}:`, fetchError);
+                if (!(fetchError instanceof NoChannelsError)) {
+                    console.error(`Error fetching chunk ${offset / chunkHours + 1}:`, fetchError);
+                }
                 throw fetchError;
             });
 
@@ -154,4 +184,87 @@ export async function getTVListings(config: ListingConfig): Promise<GridApiRespo
 
     console.log(`Completed fetching TV listings. Total unique channels: ${channelsMap.size}`);
     return { channels: Array.from(channelsMap.values()) };
+}
+
+function describe(config: ListingConfig): string {
+    return `lineupId=${config.lineupId} headendId=${config.headendId} device=${config.device} pref=${config.pref || defaultPref}`;
+}
+
+/**
+ * Fetches listings, and if Gracenote says the lineup has no channels, looks up
+ * the providers for the listing's postal code and retries with the exact
+ * lineupId / headendId / device Gracenote's own site uses for that provider.
+ * If that still returns nothing and no custom `pref` was configured, one more
+ * attempt is made without the default grid preference filters.
+ */
+export async function getTVListingsWithLookup(config: ListingConfig): Promise<GridApiResponse> {
+    let firstError: NoChannelsError;
+    try {
+        return await getTVListings(config);
+    } catch (error) {
+        if (!(error instanceof NoChannelsError)) {
+            throw error;
+        }
+        firstError = error;
+    }
+
+    console.warn(`No channels for ${describe(config)} (${firstError.apiMessage}).`);
+
+    if (!config.postalCode || config.postalCode === "-") {
+        throw new Error(
+            `${firstError.message}\nSet postalCode (--postalCode / POSTAL_CODE) so zap2xml can look up the exact lineup ` +
+                `parameters Gracenote uses, or run with --findLineups --postalCode=ZIP to list them.`,
+        );
+    }
+
+    console.log(`Looking up Gracenote providers for ${config.country} ${config.postalCode}...`);
+    const providers = await fetchProviders({
+        country: config.country,
+        postalCode: config.postalCode,
+        userAgent: config.userAgent,
+    });
+    const match = matchProvider(providers, config.lineupId, config.headendId);
+
+    if (!match) {
+        throw new Error(
+            `${firstError.message}\nNo Gracenote provider for ${config.country} ${config.postalCode} matches ` +
+                `lineupId=${config.lineupId}. Providers available there:\n${formatProviders(providers)}\n` +
+                `Use one of the LINEUP ID values above (and its HEADEND ID / DEVICE via headendId / device if needed).`,
+        );
+    }
+
+    const attempts: ListingConfig[] = [
+        { ...config, lineupId: match.lineupId, headendId: match.headendId, device: match.device || "-" },
+    ];
+    if (!config.pref) {
+        attempts.push({ ...attempts[0]!, pref: "-" });
+    }
+
+    let lastError: NoChannelsError = firstError;
+    for (const attempt of attempts) {
+        if (describe(attempt) === describe(config)) {
+            continue;
+        }
+        console.log(`Retrying "${match.name}" (${match.type}) with ${describe(attempt)}`);
+        try {
+            const data = await getTVListings(attempt);
+            console.log(
+                `Tip: set lineupId=${attempt.lineupId}, headendId=${attempt.headendId}, device=${attempt.device}` +
+                    (attempt.pref ? `, pref=${attempt.pref}` : "") +
+                    " to skip this lookup next time.",
+            );
+            return data;
+        } catch (error) {
+            if (!(error instanceof NoChannelsError)) {
+                throw error;
+            }
+            lastError = error;
+        }
+    }
+
+    throw new Error(
+        `${lastError.message}\nGracenote lists "${match.name}" (${match.type}) for ${config.postalCode} but returned ` +
+            `no channels for it with any parameter set tried. The provider may not be available on the free ` +
+            `Gracenote grid.`,
+    );
 }

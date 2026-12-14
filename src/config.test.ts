@@ -367,4 +367,12 @@ merge:
 
         expect(() => getConfig()).toThrow(/Invalid config file/);
     });
+
+    it("derives headendId and device, and accepts overrides", () => {
+        process.argv.push("--lineupId=USA-PHILO-X");
+        expect(getConfig().listings[0]).toMatchObject({ headendId: "PHILO", device: "X" });
+
+        process.argv.push("--headendId=PHILO2", "--device=-");
+        expect(getConfig().listings[0]).toMatchObject({ headendId: "PHILO2", device: "-" });
+    });
 });

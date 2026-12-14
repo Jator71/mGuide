@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
-import { getTVListings } from "./tvlistings.js";
+import { getTVListingsWithLookup } from "./tvlistings.js";
+import { fetchProviders, formatProviders } from "./providers.js";
 import { buildXmltv } from "./xmltv.js";
-import { getConfig } from "./config.js";
+import { getConfig, type ListingConfig } from "./config.js";
 import { mergeListings, type MergeListingInput } from "./merge.js";
 
 function isHelp() {
@@ -13,8 +14,11 @@ Options:
 --help                  Show this help message
 --config=FILE           YAML config file for one or more listings
 --lineupId=ID           Lineup ID (default: COUNTRY-lineupId-DEFAULT)
+--headendId=ID          Headend ID (default: derived from lineupId)
+--device=DEV            Device code, X or - (default: derived from lineupId)
+--findLineups           List the lineups Gracenote offers for --country/--postalCode and exit
 --timespan=NUM          Timespan in hours (up to 360 = 15 days, default: 72)
---pref=LIST             User preferences, comma separated. Can be m, p, and h
+--pref=LIST             Gracenote grid "pref" value (default: 16,128)
 --country=CON           Country code (default: USA)
 --postalCode=ZIP        Postal code (default: -)
 --userAgent=UA          Custom user agent string (default: random from bundled list)
@@ -32,7 +36,10 @@ Merge options:
 --mergeDedupe=MODE      Which duplicate to keep: first (default) or last
 --noKeepIndividual      Skip writing the per-listing files; only write the merged file
 
-When using --config, keep lineupId, country, postalCode, and outputFile in YAML.
+If Gracenote returns no channels for a lineup, zap2xml looks up the providers for
+the postal code and retries with the exact IDs Gracenote uses (needs postalCode).
+
+When using --config, keep lineupId, headendId, device, country, postalCode, and outputFile in YAML.
 Global flags like timespan, userAgent, and XML output flags still override every listing.
 Merging dedupes channels by channel ID and programmes by channel and start time.
 `);
@@ -40,10 +47,31 @@ Merging dedupes channels by channel ID and programmes by channel and start time.
     }
 }
 
+async function findLineups(listings: ListingConfig[]) {
+    for (const listing of listings) {
+        if (!listing.postalCode || listing.postalCode === "-") {
+            throw new Error("--findLineups needs a postal code (--postalCode=ZIP or POSTAL_CODE)");
+        }
+        console.log(`Gracenote lineups for ${listing.country} ${listing.postalCode}:`);
+        const providers = await fetchProviders({
+            country: listing.country,
+            postalCode: listing.postalCode,
+            userAgent: listing.userAgent,
+        });
+        console.log(formatProviders(providers));
+        console.log("");
+    }
+}
+
 async function main() {
     try {
         isHelp();
         const runtimeConfig = getConfig();
+
+        if (process.argv.includes("--findLineups") || process.env["FIND_LINEUPS"] === "true") {
+            await findLineups(runtimeConfig.listings);
+            return;
+        }
         const { merge } = runtimeConfig;
 
         if (runtimeConfig.configFile) {
@@ -62,7 +90,7 @@ async function main() {
             );
 
             console.log("Fetching TV listings...");
-            const data = await getTVListings(listing);
+            const data = await getTVListingsWithLookup(listing);
             console.log(`Successfully fetched ${data.channels.length} channels`);
 
             if (merge.enabled) {

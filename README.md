@@ -12,6 +12,17 @@ See the [Wiki](https://github.com/JCBird1012/zap2xml/wiki) for guides on [Instal
 
 Need help? See [Finding a lineup](https://github.com/JCBird1012/zap2xml/wiki/Finding-a-Lineup-ID) or [Dish and DirecTV lineups](https://github.com/JCBird1012/zap2xml/wiki/US-Dish-Directv-Lineups), or drop a line in the [Discussions](https://github.com/JCBird1012/zap2xml/discussions).
 
+## Finding the exact lineup IDs Gracenote uses
+
+Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:
+
+```sh
+bun dist/index.js --findLineups --country=USA --postalCode=10001
+# Docker: docker run --rm -e FIND_LINEUPS=true -e POSTAL_CODE=10001 <image>
+```
+
+Use the `LINEUP ID` value as `lineupId`, and if needed `HEADEND ID` / `DEVICE` as `headendId` / `device` (`--headendId`, `--device`, or `HEADEND_ID` / `DEVICE`). When a lineup returns no channels and a `postalCode` is set, zap2xml does this lookup automatically and retries with the matching provider's IDs.
+
 ## Multi-listing YAML config
 
 Use `--config=path/to/listings.yml` to fetch multiple TV lineups in a single run. See the [Multi-Listing Config](https://github.com/JCBird1012/zap2xml/wiki/Multi-Listing-Config) wiki page for the full YAML format, precedence rules, and Docker setup.

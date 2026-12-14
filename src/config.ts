@@ -44,8 +44,11 @@ const validCountries = [
 ] as const;
 
 const defaultBaseUrl = "https://tvlistings.gracenote.com/api/grid";
-const listingSpecificCliOptions = ["lineupId", "country", "postalCode", "outputFile"] as const;
-const listingSpecificEnvVars = ["LINEUP_ID", "COUNTRY", "POSTAL_CODE", "OUTPUT_FILE"] as const;
+const listingSpecificCliOptions = ["lineupId", "headendId", "device", "country", "postalCode", "outputFile"] as const;
+const listingSpecificEnvVars = ["LINEUP_ID", "HEADEND_ID", "DEVICE", "COUNTRY", "POSTAL_CODE", "OUTPUT_FILE"] as const;
+
+/** Gracenote's own default `pref` value, used when none is configured. */
+export const defaultPref = "16,128";
 
 export interface XmltvOptions {
     appendAsterisk: boolean;
@@ -60,6 +63,8 @@ export interface ListingConfig extends XmltvOptions {
     baseUrl: string;
     lineupId: string;
     headendId: string;
+    /** Device code sent to Gracenote ("X" or "-"). */
+    device: string;
     timespan: string;
     country: string;
     postalCode: string;
@@ -84,7 +89,10 @@ export interface RuntimeConfig {
     merge: MergeConfig;
 }
 
-type ListingConfigInput = Partial<Omit<ListingConfig, "headendId">>;
+type ListingConfigInput = Partial<Omit<ListingConfig, "headendId" | "device">> & {
+    headendId?: string;
+    device?: string;
+};
 /** Raw merge input: `dedupe` is still an arbitrary string until validated. */
 type MergeConfigInput = Partial<Omit<MergeConfig, "dedupe">> & { dedupe?: string };
 
@@ -138,6 +146,8 @@ const ListingInputSchema = v.strictObject({
     name: OptionalStringInputSchema,
     baseUrl: OptionalStringInputSchema,
     lineupId: OptionalStringInputSchema,
+    headendId: OptionalStringInputSchema,
+    device: OptionalStringInputSchema,
     timespan: OptionalStringInputSchema,
     country: OptionalStringInputSchema,
     postalCode: OptionalStringInputSchema,
@@ -178,6 +188,8 @@ const ListingConfigSchema = v.pipe(
         name: optionalStringConfigField(),
         baseUrl: stringConfigField(defaultBaseUrl),
         lineupId: v.optional(StringLikeSchema),
+        headendId: optionalStringConfigField(),
+        device: optionalStringConfigField(),
         timespan: stringConfigField("72"),
         country: v.pipe(
             stringConfigField("USA"),
@@ -208,7 +220,8 @@ const ListingConfigSchema = v.pipe(
         return {
             ...input,
             lineupId,
-            headendId: getHeadendId(lineupId),
+            headendId: input.headendId ?? getHeadendId(lineupId),
+            device: input.device ?? getDevice(lineupId),
         };
     }),
 );
@@ -386,6 +399,8 @@ function getSingleListingEnvOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
             lineupId: getEnvValue("LINEUP_ID"),
+            headendId: getEnvValue("HEADEND_ID"),
+            device: getEnvValue("DEVICE"),
             country: getEnvValue("COUNTRY"),
             postalCode: getEnvValue("POSTAL_CODE"),
             outputFile: getEnvValue("OUTPUT_FILE"),
@@ -398,6 +413,8 @@ function getSingleListingCliOverrides(): ListingConfigInput {
     return parseListingInput(
         compactDefinedValues({
             lineupId: getArgValue("lineupId"),
+            headendId: getArgValue("headendId"),
+            device: getArgValue("device"),
             country: getArgValue("country"),
             postalCode: getArgValue("postalCode"),
             outputFile: getArgValue("outputFile"),
@@ -484,6 +501,14 @@ export function getHeadendId(lineupId: string): string {
     const match = lineupId.match(/^(?:[A-Z]{3})-(.*?)(?:-[A-Z]+)?$/);
 
     return match?.[1] || "lineup";
+}
+
+/**
+ * Legacy device derivation: lineups such as `USA-DITV501-X` use device "X",
+ * everything else "-". Kept as-is so existing working setups are unchanged.
+ */
+export function getDevice(lineupId: string): string {
+    return lineupId.includes("X") ? "X" : "-";
 }
 
 export function getConfig(): RuntimeConfig {
