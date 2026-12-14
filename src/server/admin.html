@@ -867,6 +867,9 @@ docker compose up -d --build</pre
                                 const gap = (iso) => iso && Date.parse(summary.through) - Date.parse(iso) > 12 * 3600e3;
                                 if (gap(summary.typical)) reach += `; most channels ${ahead(summary.typical)} days`;
                                 if (gap(summary.shortest)) reach += `; shortest ${ahead(summary.shortest)} days`;
+                                else if (summary.shortest) reach += "; every channel reaches this far";
+                                if (summary.padded)
+                                    reach += `; placeholder entries run to ${ahead(summary.padded)} days`;
                                 bits.push(reach + ")");
                             }
                             if (summary.lastError) bits.push(`last try failed: ${summary.lastError}`);

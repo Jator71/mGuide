@@ -126,7 +126,13 @@ function authorized(req: Request): boolean {
 
 function reachOf(id: string) {
     const result = status.results.find((r) => r.id === id);
-    return { through: result?.through ?? null, typical: result?.typical ?? null, shortest: result?.shortest ?? null };
+    return {
+        through: result?.through ?? null,
+        typical: result?.typical ?? null,
+        shortest: result?.shortest ?? null,
+        padded: result?.padded ?? null,
+        placeholders: result?.placeholders ?? 0,
+    };
 }
 
 function publicState() {

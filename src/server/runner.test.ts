@@ -64,7 +64,17 @@ describe("per-lineup refresh", () => {
 describe("guideReach", () => {
     it("reports the furthest, typical and shortest channel", async () => {
         const { guideReach } = await import("./runner.js");
-        const ch = (end: string) => ({ events: [{ endTime: end }] }) as never;
+        const ch = (end: string) =>
+            ({
+                callSign: "X",
+                events: [
+                    {
+                        startTime: new Date(Date.parse(end) - 3600e3).toISOString(),
+                        endTime: end,
+                        program: { title: "Show" },
+                    },
+                ],
+            }) as never;
         const data = {
             channels: [
                 ch("2026-12-15T00:00:00Z"),
@@ -77,7 +87,36 @@ describe("guideReach", () => {
             through: "2026-12-28T00:00:00.000Z",
             typical: "2026-12-16T00:00:00.000Z",
             shortest: "2026-12-15T00:00:00.000Z",
+            placeholders: 0,
         });
-        expect(guideReach(undefined)).toEqual({});
+        expect(guideReach(undefined)).toEqual({ placeholders: 0 });
+    });
+    it("leaves placeholder entries out of the reach", async () => {
+        const { guideReach } = await import("./runner.js");
+        const ev = (start: string, end: string, title: string) => ({
+            startTime: start,
+            endTime: end,
+            program: { title },
+        });
+        const data = {
+            channels: [
+                {
+                    callSign: "Pluto TV Westerns",
+                    affiliateName: null,
+                    events: [
+                        ev("2026-12-15T23:00:00Z", "2026-12-16T00:00:00Z", "Gunsmoke"),
+                        ev("2026-12-16T00:00:00Z", "2026-12-16T02:00:00Z", "Pluto TV Westerns"),
+                        ev("2026-12-16T02:00:00Z", "2026-12-28T00:00:00Z", "Bonanza"),
+                    ],
+                },
+            ],
+        } as never;
+        expect(guideReach(data)).toEqual({
+            through: "2026-12-16T00:00:00.000Z",
+            typical: "2026-12-16T00:00:00.000Z",
+            shortest: "2026-12-16T00:00:00.000Z",
+            padded: "2026-12-28T00:00:00.000Z",
+            placeholders: 2,
+        });
     });
 });

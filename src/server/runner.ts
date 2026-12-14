@@ -32,6 +32,10 @@ export interface LineupResult {
     typical?: string;
     /** The channel whose guide ends soonest (channels with no programmes are left out). */
     shortest?: string;
+    /** End of the last placeholder entry, when placeholders run past the real programmes. */
+    padded?: string;
+    /** Number of placeholder entries (channel-name-only titles or 12h+ blocks). */
+    placeholders?: number;
 }
 
 /** Per-lineup refresh bookkeeping. */
@@ -127,25 +131,54 @@ export function guideThrough(data: GridApiResponse | undefined): string | undefi
     return Number.isFinite(max) ? new Date(max).toISOString() : undefined;
 }
 
-/** How far ahead the lineup reaches: furthest channel, typical (median) channel, and shortest channel. */
-export function guideReach(data: GridApiResponse | undefined): Pick<LineupResult, "through" | "typical" | "shortest"> {
+const looseName = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Filler entries some services add to pad out their schedule: a programme titled with just the channel's name,
+ * or one block of 12 hours or more. They stay in the guide but don't count toward how far it reaches.
+ */
+export function isPlaceholder(
+    channel: GridApiResponse["channels"][number],
+    event: GridApiResponse["channels"][number]["events"][number],
+): boolean {
+    const title = looseName(event.program?.title);
+    if (!title) return true;
+    if (title === looseName(channel.callSign) || title === looseName(channel.affiliateName)) return true;
+    return Date.parse(event.endTime) - Date.parse(event.startTime) >= 12 * 3600_000;
+}
+
+/**
+ * How far ahead the lineup reaches with real programmes: furthest channel, typical (median) channel and
+ * shortest channel, plus how far placeholder entries carry it.
+ */
+export function guideReach(
+    data: GridApiResponse | undefined,
+): Pick<LineupResult, "through" | "typical" | "shortest" | "padded" | "placeholders"> {
     const ends: number[] = [];
+    let padded = -Infinity;
+    let placeholders = 0;
     for (const c of data?.channels ?? []) {
         let max = -Infinity;
         for (const e of c.events) {
             const t = Date.parse(e.endTime);
-            if (t > max) max = t;
+            if (isPlaceholder(c, e)) {
+                placeholders++;
+                if (t > padded) padded = t;
+            } else if (t > max) max = t;
         }
         if (Number.isFinite(max)) ends.push(max);
     }
-    if (ends.length === 0) return {};
-    ends.sort((a, b) => a - b);
     const iso = (t: number) => new Date(t).toISOString();
-    return {
-        through: iso(ends[ends.length - 1]!),
-        typical: iso(ends[Math.floor((ends.length - 1) / 2)]!),
-        shortest: iso(ends[0]!),
-    };
+    ends.sort((a, b) => a - b);
+    const result: ReturnType<typeof guideReach> = { placeholders };
+    if (ends.length > 0) {
+        result.through = iso(ends[ends.length - 1]!);
+        result.typical = iso(ends[Math.floor((ends.length - 1) / 2)]!);
+        result.shortest = iso(ends[0]!);
+    }
+    if (Number.isFinite(padded) && (!result.through || padded > Date.parse(result.through)))
+        result.padded = iso(padded);
+    return result;
 }
 
 const daysAhead = (iso: string | undefined, now: number) =>
@@ -269,6 +302,11 @@ export async function runGuide(
                     `${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s), ` +
                         `guide reaches ${reach.through ?? "-"} (furthest channel ${daysAhead(reach.through, now)}, ` +
                         `typical channel ${daysAhead(reach.typical, now)}, shortest ${daysAhead(reach.shortest, now)}; ` +
+                        (reach.placeholders
+                            ? `${reach.placeholders} placeholder entr${reach.placeholders === 1 ? "y" : "ies"} left out` +
+                              (reach.padded ? `, which pad it to ${reach.padded}` : "") +
+                              "; "
+                            : "") +
                         `asked for ${settings.days})`,
                 );
             } catch (error) {
