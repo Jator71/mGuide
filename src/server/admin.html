@@ -243,6 +243,7 @@
         <header>
             <h1>zap2xml guide admin</h1>
             <span id="runPill" class="pill">loading…</span>
+            <a href="/guide" style="margin-left: auto; color: var(--accent); font-weight: 600">View TV guide →</a>
         </header>
         <main>
             <section class="card">
@@ -263,6 +264,7 @@
                         <div id="lastMsg" style="margin-top: 6px"></div>
                         <div class="row" style="margin-top: 10px">
                             <button class="primary" id="runNow">Build guide now</button>
+                            <a href="/guide" style="color: var(--accent)">View the guide</a>
                         </div>
                     </div>
                 </div>
@@ -443,6 +445,11 @@
                         el("a", { href: `/xmltv/${f.name}`, textContent: f.name }),
                         ` (${(f.size / 1024).toFixed(0)} KB)`,
                     );
+                    if (f.name.endsWith(".xml"))
+                        fileList.append(
+                            " ",
+                            el("a", { href: `/guide?file=${encodeURIComponent(f.name)}`, textContent: "[view]" }),
+                        );
                     if (i < files.length - 1) fileList.append(" · ");
                 });
 

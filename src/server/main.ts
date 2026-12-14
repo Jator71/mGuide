@@ -20,7 +20,7 @@ import {
     type Lineup,
     type Settings,
 } from "./store.js";
-import { adminPage } from "./ui.js";
+import { adminPage, guidePage } from "./ui.js";
 
 const port = Number(process.env["PORT"] || 7171);
 const adminUser = process.env["ADMIN_USER"] || "admin";
@@ -261,6 +261,9 @@ const server = Bun.serve({
 
         if (url.pathname === "/" || url.pathname === "/index.html") {
             return new Response(adminPage, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+        }
+        if (url.pathname === "/guide" || url.pathname === "/guide/") {
+            return new Response(guidePage, { headers: { "Content-Type": "text/html; charset=utf-8" } });
         }
         return new Response("Not found", { status: 404 });
     },
