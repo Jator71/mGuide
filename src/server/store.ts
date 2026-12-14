@@ -1,7 +1,7 @@
 /**
  * Settings for the web admin, kept as JSON in the data volume.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parse } from "yaml";
@@ -159,8 +159,14 @@ export function lineupsFromYaml(text: string): Lineup[] {
  */
 export function loadSettings(): Settings {
     if (existsSync(settingsFile)) {
-        return cleanSettings(JSON.parse(readFileSync(settingsFile, "utf-8")) as Partial<Settings>);
+        const settings = cleanSettings(JSON.parse(readFileSync(settingsFile, "utf-8")) as Partial<Settings>);
+        console.log(
+            `Loaded ${settings.lineups.length} lineup(s) from ${settingsFile}: ` +
+                (settings.lineups.map((l) => l.name).join(", ") || "none"),
+        );
+        return settings;
     }
+    console.log(`No ${settingsFile} yet, so this is a first start.`);
 
     const settings = defaultSettings();
     const importPath = process.env["IMPORT_CONFIG"] || join(dataDir, "streaming.yml");
@@ -178,5 +184,7 @@ export function loadSettings(): Settings {
 
 export function saveSettings(settings: Settings): void {
     ensureDirs();
+    // Keep the previous version, so an accidental change or copy can be undone.
+    if (existsSync(settingsFile)) copyFileSync(settingsFile, `${settingsFile.replace(/\.json$/, "")}.previous.json`);
     writeAtomic(settingsFile, JSON.stringify(settings, null, 2));
 }
