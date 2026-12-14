@@ -65,7 +65,7 @@ const listingSpecificEnvVars = [
     "OUTPUT_FILE",
 ] as const;
 
-export const listingSources = ["gracenote", "plex"] as const;
+export const listingSources = ["gracenote", "plex", "pluto"] as const;
 export type ListingSource = (typeof listingSources)[number];
 
 /** Gracenote's own default `pref` value, used when none is configured. */
@@ -81,7 +81,7 @@ export interface XmltvOptions {
 
 export interface ListingConfig extends XmltvOptions {
     name?: string;
-    /** Where guide data comes from: Gracenote (default) or Plex's free channels. */
+    /** Where guide data comes from: Gracenote (default), Plex or Pluto TV free channels. */
     source: ListingSource;
     /**
      * Keep only these channels (call sign, channel number, channel ID or

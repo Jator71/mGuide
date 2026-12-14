@@ -36,9 +36,11 @@ bun dist/index.js --lineupId=USA-DITV-DEFAULT --postalCode=10001 --channels="AMC
 
 In YAML, `channels` can be a list. With Docker, use the `CHANNELS` environment variable.
 
-## Plex free channels
+## Plex and Pluto TV free channels
 
 Plex's free live channels aren't in Gracenote either. Set `source: plex` (or `--source=plex`, `SOURCE=plex`) to fetch their guide from Plex instead, and use `channels` to pick channels by name; `--listChannels` lists them all. A Plex token is optional (`plexToken`, `PLEX_TOKEN`); without one zap2xml asks Plex for an anonymous token.
+
+Pluto TV works the same way with `source: pluto` (no token needed). Its channels can be picked by name or Pluto channel number.
 
 ```yaml
 listings:
@@ -51,6 +53,10 @@ listings:
     source: plex
     channels: ["24 Hour Free Movies", "Heartland"]
     outputFile: plex.xml
+  - name: Pluto TV
+    source: pluto
+    channels: ["Pluto TV Westerns", 120]
+    outputFile: pluto.xml
 merge:
   enabled: true
   outputFile: all.xml

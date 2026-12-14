@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { getTVListingsWithLookup, type GridApiResponse } from "./tvlistings.js";
 import { filterChannels, formatChannelList } from "./channelfilter.js";
 import { fetchPlexChannels, getPlexListings, getPlexToken } from "./plex.js";
+import { getPlutoListings, openPlutoSession, selectPlutoChannels } from "./pluto.js";
 import { fetchProviders, formatProviders } from "./providers.js";
 import { buildXmltv } from "./xmltv.js";
 import { getConfig, type ListingConfig } from "./config.js";
@@ -21,7 +22,7 @@ Options:
 --findLineups           List the lineups Gracenote offers for --country/--postalCode and exit
 --channels=LIST         Only keep these channels: call signs, numbers, IDs or names, comma separated
 --listChannels          Print the channels of each listing (use it to build --channels) and exit
---source=SRC            gracenote (default) or plex (Plex's free live channels)
+--source=SRC            gracenote (default), plex or pluto (Plex / Pluto TV free channels)
 --plexToken=TOKEN       Plex token for --source=plex (default: anonymous token)
 --timespan=NUM          Timespan in hours (up to 360 = 15 days, default: 72)
 --pref=LIST             Gracenote grid "pref" value (default: 16,128)
@@ -74,6 +75,9 @@ async function fetchListing(listing: ListingConfig): Promise<GridApiResponse> {
     if (listing.source === "plex") {
         return getPlexListings(listing);
     }
+    if (listing.source === "pluto") {
+        return getPlutoListings(listing);
+    }
 
     const data = await getTVListingsWithLookup(listing);
     const { data: filtered, unmatched } = filterChannels(data, listing.channels);
@@ -88,8 +92,14 @@ async function fetchListing(listing: ListingConfig): Promise<GridApiResponse> {
 
 async function listChannels(listings: ListingConfig[]) {
     for (const listing of listings) {
-        const label = listing.name || (listing.source === "plex" ? "Plex" : listing.lineupId);
-        if (listing.source === "plex") {
+        const label = listing.name || (listing.source === "gracenote" ? listing.lineupId : listing.source);
+        if (listing.source === "pluto") {
+            const { selected } = selectPlutoChannels((await openPlutoSession()).channels, []);
+            console.log(`Pluto TV channels (${selected.length}):`);
+            for (const channel of selected) {
+                console.log(`${String(channel.number ?? "").padStart(5)}  ${channel.name}`);
+            }
+        } else if (listing.source === "plex") {
             const channels = await fetchPlexChannels(await getPlexToken(listing));
             console.log(`Plex free channels (${channels.length}):`);
             for (const channel of [...channels].sort((a, b) => a.title.localeCompare(b.title))) {
