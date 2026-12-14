@@ -73,6 +73,8 @@ export interface FastChannel {
     number: string;
     icon: string;
     programmes: GuideProgramme[];
+    /** Per-channel guide to fetch at build time when the bulk guide has nothing (Stirr). */
+    epgUrl?: string;
 }
 
 // ---- fetching (cached briefly: listing channels and a build often follow each other) ----
@@ -248,13 +250,155 @@ export function stirrEpgToChannels(epg: StirrEpg): FastChannel[] {
         }));
 }
 
+const stirrHeaders = {
+    Origin: "https://stirr.com",
+    Referer: "https://stirr.com/",
+    Accept: "application/json, text/plain, */*",
+};
+
+interface StirrCatalogRow {
+    videoid?: string | number;
+    title?: string;
+    channel_number?: string | number;
+    epg_url?: string;
+    thumbs?: Record<string, string> | string[];
+    square_thumbs?: Record<string, string> | string[];
+}
+
+/** The live channel list nests rows in arrays per category (or gives single rows). */
+export function parseStirrCatalog(list: { videos?: { category_videos?: unknown[] } }): StirrCatalogRow[] {
+    const rows: StirrCatalogRow[] = [];
+    for (const chunk of list.videos?.category_videos ?? []) {
+        if (Array.isArray(chunk)) rows.push(...(chunk as StirrCatalogRow[]));
+        else if (chunk && typeof chunk === "object") rows.push(chunk as StirrCatalogRow);
+    }
+    return rows.filter((r) => r.videoid != null && String(r.videoid).trim() !== "");
+}
+
+function stirrLogo(row: StirrCatalogRow): string {
+    for (const thumbs of [row.square_thumbs, row.thumbs]) {
+        const values = Array.isArray(thumbs) ? thumbs : Object.values(thumbs ?? {});
+        const url = values.find((u) => typeof u === "string" && u.startsWith("http"));
+        if (url) return url;
+    }
+    return "";
+}
+
+function cleanUrl(raw: string | undefined): string | undefined {
+    const value = (raw ?? "").replace(/&amp;/g, "&").trim();
+    if (!value) return undefined;
+    const url = value.startsWith("//") ? `https:${value}` : /^https?:\/\//.test(value) ? value : `https://${value}`;
+    try {
+        return new URL(url).hostname.includes(".") ? url : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** Wurl schedule JSON, which Stirr links per channel for channels missing from its bulk guide. */
+interface WurlItem {
+    id?: string | number;
+    title?: string | { value?: string; text?: string };
+    description?: string | { value?: string; text?: string };
+    name?: string;
+}
+interface WurlSchedule {
+    schedules?: Array<{ id?: string | number; startDateTime?: string; durSecs?: number }>;
+    movies?: WurlItem[];
+    shortFormVideos?: WurlItem[];
+    tvSpecials?: WurlItem[];
+    series?: Array<{ title?: WurlItem["title"]; seasons?: Array<{ episodes?: WurlItem[] }> }>;
+}
+
+const wurlText = (value: WurlItem["title"]) =>
+    (typeof value === "string" ? value : (value?.value ?? value?.text ?? "")).trim();
+
+export function parseWurlSchedule(data: WurlSchedule): GuideProgramme[] {
+    const items = new Map<string, WurlItem & { show?: string }>();
+    for (const item of [...(data.movies ?? []), ...(data.shortFormVideos ?? []), ...(data.tvSpecials ?? [])]) {
+        if (item.id != null) items.set(String(item.id), item);
+    }
+    for (const show of data.series ?? []) {
+        for (const season of show.seasons ?? []) {
+            for (const ep of season.episodes ?? []) {
+                if (ep.id != null) items.set(String(ep.id), { ...ep, show: wurlText(show.title) });
+            }
+        }
+    }
+    const out: GuideProgramme[] = [];
+    for (const slot of data.schedules ?? []) {
+        const start = Date.parse(slot.startDateTime ?? "");
+        if (slot.id == null || !slot.durSecs || Number.isNaN(start)) continue;
+        const item = items.get(String(slot.id));
+        const own = item ? wurlText(item.title) || (item.name ?? "").trim() : "";
+        const title = item?.show || own || String(slot.id);
+        out.push({
+            ...emptyProgramme(start, start + slot.durSecs * 1000, title, item ? wurlText(item.description) : ""),
+            subTitle: item?.show && own && own !== item.show ? own : "",
+        });
+    }
+    return out;
+}
+
 async function fetchStirrChannels(): Promise<FastChannel[]> {
-    const bytes = await fetchBytes("https://stirr.com/api/epg", {
-        Origin: "https://stirr.com",
-        Referer: "https://stirr.com/",
-        Accept: "application/json, text/plain, */*",
-    });
-    return stirrEpgToChannels(JSON.parse(decodeBody(bytes)) as StirrEpg);
+    // The bulk guide only covers some channels; the live list has them all.
+    const [list, epg] = await Promise.allSettled([
+        fetchBytes(
+            "https://stirr.com/api/videos/list/?categories=all_categories&content_type=4&no_limit=true",
+            stirrHeaders,
+        ),
+        fetchBytes("https://stirr.com/api/epg", stirrHeaders),
+    ]);
+    const bulk = epg.status === "fulfilled" ? stirrEpgToChannels(JSON.parse(decodeBody(epg.value)) as StirrEpg) : [];
+    if (list.status === "rejected") {
+        if (bulk.length === 0) throw list.reason;
+        console.warn(
+            `Stirr channel list failed (${String(list.reason)}); only channels in Stirr's bulk guide are shown.`,
+        );
+        return bulk;
+    }
+
+    const bulkById = new Map(bulk.map((c) => [c.id, c]));
+    const seen = new Set<string>();
+    const channels: FastChannel[] = [];
+    for (const row of parseStirrCatalog(JSON.parse(decodeBody(list.value)))) {
+        const id = String(row.videoid).trim();
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const fromBulk = bulkById.get(id);
+        channels.push({
+            id,
+            name: (row.title ?? "").trim() || fromBulk?.name || `Stirr ${id}`,
+            number: row.channel_number != null && Number(row.channel_number) > 0 ? String(row.channel_number) : "",
+            icon: stirrLogo(row),
+            programmes: fromBulk?.programmes ?? [],
+            ...(fromBulk?.programmes.length ? {} : { epgUrl: cleanUrl(row.epg_url) }),
+        });
+    }
+    // Keep bulk-guide channels the live list did not mention.
+    for (const c of bulk) if (!seen.has(c.id)) channels.push(c);
+    return channels;
+}
+
+/** Fills in guide data for selected channels that link their own schedule. */
+async function loadChannelGuides(channels: FastChannel[]): Promise<FastChannel[]> {
+    const todo = channels.filter((c) => c.programmes.length === 0 && c.epgUrl);
+    let next = 0;
+    const worker = async () => {
+        while (next < todo.length) {
+            const channel = todo[next++]!;
+            try {
+                const data = JSON.parse(decodeBody(await fetchBytes(channel.epgUrl!, stirrHeaders))) as WurlSchedule;
+                channel.programmes = parseWurlSchedule(data);
+            } catch (error) {
+                console.warn(
+                    `Guide for ${channel.name} failed: ${error instanceof Error ? error.message : String(error)}`,
+                );
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, todo.length) }, worker));
+    return channels;
 }
 
 /** All channels (with whatever guide data the source has) for a FAST source. */
@@ -341,7 +485,10 @@ export async function getFastListings(config: ListingConfig, now = Date.now()): 
     const source = config.source as FastSource;
     const label = fastSources[source].label;
     const all = await fetchFastChannels(source, config.url);
-    const { selected, unmatched } = selectFastChannels(all, config.channels);
+    const picked = selectFastChannels(all, config.channels);
+    const { unmatched } = picked;
+    // Copy before filling per-channel guides so the shared cache stays untouched.
+    const selected = await loadChannelGuides(picked.selected.map((c) => ({ ...c })));
     if (unmatched.length > 0) {
         console.warn(`${label} channels not found (check --listChannels): ${unmatched.join(", ")}`);
     }

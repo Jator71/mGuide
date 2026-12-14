@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gzipSync } from "node:zlib";
-import { getFastListings, lgScheduleToChannels, selectFastChannels, stirrEpgToChannels } from "./fast.js";
+import {
+    getFastListings,
+    lgScheduleToChannels,
+    parseWurlSchedule,
+    selectFastChannels,
+    stirrEpgToChannels,
+} from "./fast.js";
 import { resolveListing } from "./config.js";
 
 afterEach(() => {
@@ -103,5 +109,77 @@ describe("getFastListings", () => {
         });
         expect(channels[0]!.events).toHaveLength(1);
         expect(channels[0]!.events[0]!.program).toMatchObject({ title: "Elmo", season: "2", episode: "5" });
+    });
+});
+
+describe("Stirr", () => {
+    it("lists every live channel and fetches linked schedules for ones missing from the bulk guide", async () => {
+        const now = Date.UTC(2026, 11, 14, 3);
+        const list = {
+            videos: {
+                category_videos: [
+                    [
+                        { videoid: "7061", title: "Wild Nature", channel_number: 223, epg_url: "" },
+                        {
+                            videoid: "9001",
+                            title: "Wine Watches & Whiskey",
+                            channel_number: "149",
+                            epg_url: "//epg.example.com/wwws.json?x=1&amp;y=2",
+                            square_thumbs: { "300x300": "https://img/w.png" },
+                        },
+                    ],
+                    { videoid: "7061", title: "Wild Nature (dupe)" },
+                ],
+            },
+        };
+        const bulk = {
+            data: {
+                channels: [
+                    {
+                        channel_id: "7061",
+                        name: "Wild Nature",
+                        programs: [{ title: "Lions", start_time: now / 1000, end_time: now / 1000 + 3600 }],
+                    },
+                ],
+            },
+        };
+        const wurl = {
+            schedules: [{ id: "e1", startDateTime: new Date(now).toISOString(), durSecs: 1800 }],
+            series: [
+                { title: "Whiskey Tales", seasons: [{ episodes: [{ id: "e1", title: "Bourbon", description: "d" }] }] },
+            ],
+        };
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url.includes("/api/videos/list")) return Response.json(list);
+            if (url.includes("/api/epg")) return Response.json(bulk);
+            if (url === "https://epg.example.com/wwws.json?x=1&y=2") return Response.json(wurl);
+            return new Response("nope", { status: 404 });
+        });
+        vi.stubGlobal("fetch", fetchMock);
+
+        const config = resolveListing({
+            source: "stirr",
+            channels: ["Wine Watches & Whiskey", "7061"],
+            timespan: "24",
+        });
+        const { channels } = await getFastListings(config, now);
+        expect(channels.map((c) => [c.callSign, c.channelNo, c.events.length])).toEqual([
+            ["Wine Watches & Whiskey", "149", 1],
+            ["Wild Nature", "223", 1],
+        ]);
+        expect(channels[0]!.events[0]!.program).toMatchObject({ title: "Whiskey Tales", episodeTitle: "Bourbon" });
+        expect(channels[0]!.thumbnail).toBe("https://img/w.png");
+    });
+
+    it("parses Wurl schedules with movies and unknown items", () => {
+        const programmes = parseWurlSchedule({
+            schedules: [
+                { id: 1, startDateTime: "2026-12-14T01:00:00Z", durSecs: 3600 },
+                { id: "x", startDateTime: "2026-12-14T02:00:00Z", durSecs: 60 },
+                { id: 2, startDateTime: "bad", durSecs: 60 },
+            ],
+            movies: [{ id: 1, title: { value: "Casablanca" } }],
+        });
+        expect(programmes.map((p) => p.title)).toEqual(["Casablanca", "x"]);
     });
 });
