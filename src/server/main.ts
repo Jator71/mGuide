@@ -31,7 +31,7 @@ import {
     type Lineup,
     type Settings,
 } from "./store.js";
-import { adminPage, guidePage } from "./ui.js";
+import { adminPage, faviconSvg, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
 import { MXML_VERSION, updateInfo } from "./version.js";
 
@@ -336,6 +336,11 @@ const server = Bun.serve({
         }
 
         if (url.pathname === "/healthz") return new Response("ok");
+        if (url.pathname === "/favicon.svg") {
+            return new Response(faviconSvg, {
+                headers: { "Content-Type": "image/svg+xml", "Cache-Control": "max-age=86400" },
+            });
+        }
 
         if (!authorized(req)) {
             return new Response("Login required", {

@@ -9,3 +9,8 @@ import guide from "./guide.html" with { type: "text" };
 
 /** The TV-grid view of a generated guide file. */
 export const guidePage = guide as unknown as string;
+
+import favicon from "./favicon.svg" with { type: "text" };
+
+/** The mXML app icon (navy background): the browser tab icon and the logo in the page headers. */
+export const faviconSvg = favicon;
