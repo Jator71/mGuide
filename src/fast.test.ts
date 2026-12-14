@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import {
     getFastListings,
     lgScheduleToChannels,
+    parseChannelSchedule,
     parseWurlSchedule,
     selectFastChannels,
     stirrEpgToChannels,
@@ -181,5 +182,22 @@ describe("Stirr", () => {
             movies: [{ id: 1, title: { value: "Casablanca" } }],
         });
         expect(programmes.map((p) => p.title)).toEqual(["Casablanca", "x"]);
+    });
+});
+
+describe("parseChannelSchedule", () => {
+    it("accepts Wurl JSON wrapped in data, and XMLTV", () => {
+        const json = JSON.stringify({
+            data: {
+                schedules: [{ id: "m", startDateTime: "2026-12-14T01:00:00Z", durSecs: 600 }],
+                movies: [{ id: "m", title: "M" }],
+            },
+        });
+        expect(parseChannelSchedule(json, { id: "1", name: "X" }).map((p) => p.title)).toEqual(["M"]);
+        const xml = `<tv><channel id="abc"><display-name>Wine Watches &amp; Whiskey</display-name></channel>
+<programme start="20261214010000 +0000" stop="20261214020000 +0000" channel="abc"><title>Pour</title></programme></tv>`;
+        expect(parseChannelSchedule(xml, { id: "9001", name: "Wine Watches & Whiskey" }).map((p) => p.title)).toEqual([
+            "Pour",
+        ]);
     });
 });

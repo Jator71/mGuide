@@ -261,6 +261,7 @@ interface StirrCatalogRow {
     title?: string;
     channel_number?: string | number;
     epg_url?: string;
+    epg_channel_id?: string | number;
     thumbs?: Record<string, string> | string[];
     square_thumbs?: Record<string, string> | string[];
 }
@@ -359,13 +360,17 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
     }
 
     const bulkById = new Map(bulk.map((c) => [c.id, c]));
+    const bulkByName = new Map(bulk.map((c) => [c.name.trim().toLowerCase(), c]));
     const seen = new Set<string>();
     const channels: FastChannel[] = [];
     for (const row of parseStirrCatalog(JSON.parse(decodeBody(list.value)))) {
         const id = String(row.videoid).trim();
         if (seen.has(id)) continue;
         seen.add(id);
-        const fromBulk = bulkById.get(id);
+        const fromBulk =
+            bulkById.get(id) ??
+            (row.epg_channel_id != null ? bulkById.get(String(row.epg_channel_id).trim()) : undefined) ??
+            bulkByName.get((row.title ?? "").trim().toLowerCase());
         channels.push({
             id,
             name: (row.title ?? "").trim() || fromBulk?.name || `Stirr ${id}`,
@@ -376,23 +381,65 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
         });
     }
     // Keep bulk-guide channels the live list did not mention.
-    for (const c of bulk) if (!seen.has(c.id)) channels.push(c);
+    const used = new Set(channels.map((c) => c.name.trim().toLowerCase()));
+    for (const c of bulk) if (!seen.has(c.id) && !used.has(c.name.trim().toLowerCase())) channels.push(c);
     return channels;
 }
 
-/** Fills in guide data for selected channels that link their own schedule. */
-async function loadChannelGuides(channels: FastChannel[]): Promise<FastChannel[]> {
+/** Reads a per-channel schedule: Wurl JSON (possibly wrapped in "data"), or XMLTV. */
+export function parseChannelSchedule(body: string, channel: Pick<FastChannel, "id" | "name">): GuideProgramme[] {
+    const text = body.trim();
+    if (text.startsWith("<")) {
+        const guide = parseGuide(text);
+        const norm = (v: string) => v.trim().toLowerCase();
+        const match =
+            guide.channels.find((c) => c.id === channel.id || norm(c.name) === norm(channel.name)) ??
+            (guide.channels.length === 1 ? guide.channels[0] : undefined);
+        return match ? (guide.programmes.get(match.id) ?? []) : [];
+    }
+    let data = JSON.parse(text) as WurlSchedule & { data?: WurlSchedule };
+    if (!data.schedules && data.data?.schedules) data = data.data;
+    return parseWurlSchedule(data);
+}
+
+const range = (programmes: GuideProgramme[]) =>
+    programmes.length
+        ? `${new Date(Math.min(...programmes.map((p) => p.start))).toISOString()} to ` +
+          new Date(Math.max(...programmes.map((p) => p.stop))).toISOString()
+        : "";
+
+/** Fills in guide data for selected channels that link their own schedule, logging what happened. */
+async function loadChannelGuides(channels: FastChannel[], label: string): Promise<FastChannel[]> {
+    for (const c of channels) {
+        if (c.programmes.length === 0 && !c.epgUrl) {
+            console.warn(`${label}: ${c.name} [${c.id}] has no guide data and no schedule link from ${label}.`);
+        }
+    }
     const todo = channels.filter((c) => c.programmes.length === 0 && c.epgUrl);
     let next = 0;
     const worker = async () => {
         while (next < todo.length) {
             const channel = todo[next++]!;
+            const where = channel.epgUrl!.replace(/([?&](?:token|key|sig|signature)=)[^&]+/gi, "$1***");
+            let body = "";
             try {
-                const data = JSON.parse(decodeBody(await fetchBytes(channel.epgUrl!, stirrHeaders))) as WurlSchedule;
-                channel.programmes = parseWurlSchedule(data);
+                body = decodeBody(await fetchBytes(channel.epgUrl!, stirrHeaders));
+                channel.programmes = parseChannelSchedule(body, channel);
+                if (channel.programmes.length > 0) {
+                    console.log(
+                        `${label}: ${channel.name} schedule from ${where}: ${channel.programmes.length} programme(s), ${range(channel.programmes)}`,
+                    );
+                } else {
+                    console.warn(
+                        `${label}: ${channel.name} schedule from ${where} had no programmes I could read. ` +
+                            `It starts: ${body.trim().substring(0, 200).replace(/\s+/g, " ")}`,
+                    );
+                }
             } catch (error) {
                 console.warn(
-                    `Guide for ${channel.name} failed: ${error instanceof Error ? error.message : String(error)}`,
+                    `${label}: ${channel.name} schedule from ${where} failed: ` +
+                        `${error instanceof Error ? error.message : String(error)}` +
+                        (body ? ` (it starts: ${body.trim().substring(0, 200).replace(/\s+/g, " ")})` : ""),
                 );
             }
         }
@@ -488,7 +535,10 @@ export async function getFastListings(config: ListingConfig, now = Date.now()): 
     const picked = selectFastChannels(all, config.channels);
     const { unmatched } = picked;
     // Copy before filling per-channel guides so the shared cache stays untouched.
-    const selected = await loadChannelGuides(picked.selected.map((c) => ({ ...c })));
+    const selected = await loadChannelGuides(
+        picked.selected.map((c) => ({ ...c })),
+        label,
+    );
     if (unmatched.length > 0) {
         console.warn(`${label} channels not found (check --listChannels): ${unmatched.join(", ")}`);
     }
@@ -511,6 +561,14 @@ export async function getFastListings(config: ListingConfig, now = Date.now()): 
         stationFilters: [],
         thumbnail: c.icon || null,
     }));
+    selected.forEach((c, i) => {
+        if (c.programmes.length > 0 && channels[i]!.events.length === 0) {
+            console.warn(
+                `${label}: ${c.name} has ${c.programmes.length} programme(s) but none in the guide window ` +
+                    `(they run ${range(c.programmes)}).`,
+            );
+        }
+    });
     const programmes = channels.reduce((n, c) => n + c.events.length, 0);
     console.log(`${label}: ${channels.length} channel(s), ${programmes} programme(s)`);
     if (channels.length > 0 && programmes === 0) {
