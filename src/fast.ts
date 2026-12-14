@@ -11,7 +11,7 @@
 import { gunzipSync, inflateSync } from "node:zlib";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
-import { parseGuide, type GuideProgramme } from "./xmltvparse.js";
+import { parseGuide, unescapeXml, type GuideProgramme } from "./xmltvparse.js";
 
 const browserUA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -224,10 +224,16 @@ interface StirrEpg {
 }
 
 /** Stirr times look like "2026-12-14 03:00:00 -05:00", with Unix seconds as a fallback. */
-function stirrTime(text: string | undefined, unix: number | undefined): number {
-    const m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ([+-]\d{2}:\d{2})$/.exec((text ?? "").trim());
-    if (m) return Date.parse(`${m[1]}T${m[2]}${m[3]}`);
-    return unix ? unix * 1000 : NaN;
+export function stirrTime(text: string | undefined, unix: number | undefined, now = Date.now()): number {
+    if (unix && unix > 946_684_800) return unix * 1000; // a real Unix time (after 2000) is the most reliable
+    const m = /^(\d{4})(-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ?([+-]\d{2}:?\d{2}|Z)?$/.exec((text ?? "").trim());
+    if (!m) return NaN;
+    const zone = m[4] ? (m[4] === "Z" ? "Z" : m[4].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2")) : "Z";
+    const at = (year: number) => Date.parse(`${String(year).padStart(4, "0")}${m[2]}T${m[3]}${zone}`);
+    if (Number(m[1]) >= 2000) return at(Number(m[1]));
+    // Some Stirr channels send year 0000; use whichever nearby year puts the time closest to now.
+    const year = new Date(now).getUTCFullYear();
+    return [year - 1, year, year + 1].map(at).reduce((a, b) => (Math.abs(b - now) < Math.abs(a - now) ? b : a));
 }
 
 export function stirrEpgToChannels(epg: StirrEpg): FastChannel[] {
@@ -235,7 +241,7 @@ export function stirrEpgToChannels(epg: StirrEpg): FastChannel[] {
         .filter((c) => c.channel_id != null && c.name)
         .map((c) => ({
             id: String(c.channel_id),
-            name: c.name!.trim(),
+            name: unescapeXml(c.name!.trim()),
             number: "",
             icon: "",
             programmes: (c.programs ?? [])
@@ -379,10 +385,10 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
         const fromBulk =
             bulkById.get(id) ??
             (row.epg_channel_id != null ? bulkById.get(String(row.epg_channel_id).trim()) : undefined) ??
-            bulkByName.get(nameKey(row.title ?? ""));
+            bulkByName.get(nameKey(unescapeXml(row.title ?? "")));
         channels.push({
             id,
-            name: (row.title ?? "").trim() || fromBulk?.name || `Stirr ${id}`,
+            name: unescapeXml((row.title ?? "").trim()) || fromBulk?.name || `Stirr ${id}`,
             number: row.channel_number != null && Number(row.channel_number) > 0 ? String(row.channel_number) : "",
             icon: stirrLogo(row),
             programmes: fromBulk?.programmes ?? [],

@@ -8,6 +8,7 @@ import {
     parseWurlSchedule,
     selectFastChannels,
     stirrEpgToChannels,
+    stirrTime,
 } from "./fast.js";
 import { resolveListing } from "./config.js";
 
@@ -208,5 +209,15 @@ describe("nameKey", () => {
         expect(nameKey("Craftsy TV")).toBe(nameKey("Craftsy"));
         expect(nameKey("CraftsyTV")).toBe(nameKey("Craftsy"));
         expect(nameKey("Wine Watches & Whiskey")).toBe(nameKey("Wine, Watches and Whiskey"));
+    });
+});
+
+describe("stirrTime", () => {
+    const now = Date.UTC(2026, 11, 14, 4);
+    it("prefers a real Unix time, and repairs year 0000 dates", () => {
+        expect(stirrTime("0000-12-14 03:00:00 +00:00", 1797217200, now)).toBe(1797217200 * 1000);
+        expect(stirrTime("0000-12-14 03:00:00 -05:00", undefined, now)).toBe(Date.UTC(2026, 11, 14, 8));
+        expect(stirrTime("0000-01-01 01:00:00 +00:00", 0, now)).toBe(Date.UTC(2027, 0, 1, 1));
+        expect(stirrTime("2026-12-14 03:00:00 -05:00", undefined, now)).toBe(Date.UTC(2026, 11, 14, 8));
     });
 });
