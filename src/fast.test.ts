@@ -216,6 +216,8 @@ describe("stirrTime", () => {
     const now = Date.UTC(2026, 11, 14, 4);
     it("prefers a real Unix time, and repairs year 0000 dates", () => {
         expect(stirrTime("0000-12-14 03:00:00 +00:00", 1797217200, now)).toBe(1797217200 * 1000);
+        // A dated string with an offset wins over the Unix time, as on Stirr's site.
+        expect(stirrTime("2026-12-13 23:10:00 -05:00", 1797199800, now)).toBe(Date.UTC(2026, 11, 14, 4, 10));
         expect(stirrTime("0000-12-14 03:00:00 -05:00", undefined, now)).toBe(Date.UTC(2026, 11, 14, 8));
         expect(stirrTime("0000-01-01 01:00:00 +00:00", 0, now)).toBe(Date.UTC(2027, 0, 1, 1));
         expect(stirrTime("2026-12-14 03:00:00 -05:00", undefined, now)).toBe(Date.UTC(2026, 11, 14, 8));

@@ -76,7 +76,7 @@ export async function fetchChannelRows(lineup: Lineup): Promise<ChannelRow[]> {
             gracenoteId: "",
             key: c.id,
             aliases: [c.name, c.number],
-            guide: c.programmes.length > 0 || Boolean(c.epgUrl),
+            guide: c.programmes.length > 0 || Boolean(c.epgUrl) || Boolean(c.fallbackProgrammes?.length),
         }));
     }
 

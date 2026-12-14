@@ -80,6 +80,8 @@ export interface FastChannel {
     programmes: GuideProgramme[];
     /** Per-channel guide to fetch at build time when the bulk guide has nothing (Stirr). */
     epgUrl?: string;
+    /** Used if the per-channel guide fails or is empty. */
+    fallbackProgrammes?: GuideProgramme[];
 }
 
 // ---- fetching (cached briefly: listing channels and a build often follow each other) ----
@@ -230,11 +232,13 @@ interface StirrEpg {
 
 /** Stirr times look like "2026-12-14 03:00:00 -05:00", with Unix seconds as a fallback. */
 export function stirrTime(text: string | undefined, unix: number | undefined, now = Date.now()): number {
-    if (unix && unix > 946_684_800) return unix * 1000; // a real Unix time (after 2000) is the most reliable
     const m = /^(\d{4})(-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) ?([+-]\d{2}:?\d{2}|Z)?$/.exec((text ?? "").trim());
+    const zone = m?.[4] ? (m[4] === "Z" ? "Z" : m[4].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2")) : "Z";
+    const at = (year: number) => Date.parse(`${String(year).padStart(4, "0")}${m![2]}T${m![3]}${zone}`);
+    // Same order as Stirr's own site: the dated string with its offset, then the Unix time.
+    if (m && m[4] && Number(m[1]) >= 2000) return at(Number(m[1]));
+    if (unix && unix > 946_684_800) return unix * 1000;
     if (!m) return NaN;
-    const zone = m[4] ? (m[4] === "Z" ? "Z" : m[4].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2")) : "Z";
-    const at = (year: number) => Date.parse(`${String(year).padStart(4, "0")}${m[2]}T${m[3]}${zone}`);
     if (Number(m[1]) >= 2000) return at(Number(m[1]));
     // Some Stirr channels send year 0000; use whichever nearby year puts the time closest to now.
     const year = new Date(now).getUTCFullYear();
@@ -387,17 +391,20 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
         const id = String(row.videoid).trim();
         if (seen.has(id)) continue;
         seen.add(id);
-        const fromBulk =
-            bulkById.get(id) ??
+        // Like Stirr's site: the bulk guide only for the same video id, otherwise the channel's own
+        // schedule link. A bulk entry matched by name is only a fallback (its times can be off).
+        const exact = bulkById.get(id);
+        const loose =
             (row.epg_channel_id != null ? bulkById.get(String(row.epg_channel_id).trim()) : undefined) ??
             bulkByName.get(nameKey(unescapeXml(row.title ?? "")));
+        const epgUrl = exact?.programmes.length ? undefined : cleanUrl(row.epg_url);
         channels.push({
             id,
-            name: unescapeXml((row.title ?? "").trim()) || fromBulk?.name || `Stirr ${id}`,
+            name: unescapeXml((row.title ?? "").trim()) || exact?.name || loose?.name || `Stirr ${id}`,
             number: row.channel_number != null && Number(row.channel_number) > 0 ? String(row.channel_number) : "",
             icon: stirrLogo(row),
-            programmes: fromBulk?.programmes ?? [],
-            ...(fromBulk?.programmes.length ? {} : { epgUrl: cleanUrl(row.epg_url) }),
+            programmes: exact?.programmes.length ? exact.programmes : epgUrl ? [] : (loose?.programmes ?? []),
+            ...(epgUrl ? { epgUrl, fallbackProgrammes: loose?.programmes } : {}),
         });
     }
     // Keep bulk-guide channels the live list did not mention.
@@ -465,6 +472,12 @@ async function loadChannelGuides(channels: FastChannel[], label: string): Promis
         }
     };
     await Promise.all(Array.from({ length: Math.min(4, todo.length) }, worker));
+    for (const c of todo) {
+        if (c.programmes.length === 0 && c.fallbackProgrammes?.length) {
+            c.programmes = c.fallbackProgrammes;
+            console.warn(`${label}: using ${label}'s main guide for ${c.name} instead (${range(c.programmes)}).`);
+        }
+    }
     return channels;
 }
 
