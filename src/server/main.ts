@@ -21,6 +21,7 @@ import {
     type Settings,
 } from "./store.js";
 import { adminPage, guidePage } from "./ui.js";
+import { guideWindow, loadGuide } from "./guidedata.js";
 
 const port = Number(process.env["PORT"] || 7171);
 const adminUser = process.env["ADMIN_USER"] || "admin";
@@ -66,6 +67,12 @@ async function startRun(): Promise<boolean> {
         try {
             const result = await runGuide(settings);
             status = { ...status, ...result, running: false };
+            // Parse the new merged file now so the guide page opens quickly.
+            try {
+                loadGuide(`${mergedName}.xml`);
+            } catch (error) {
+                console.warn("Could not pre-load the guide view:", error);
+            }
         } catch (error) {
             status = {
                 ...status,
@@ -154,6 +161,14 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             days: input.days ?? settings.days,
         });
         return json(publicState());
+    }
+
+    if (parts[0] === "guide" && method === "GET") {
+        const guide = loadGuide(url.searchParams.get("file") || `${mergedName}.xml`);
+        if (!guide) return fail("That guide file does not exist yet. Build the guide first.", 404);
+        const from = Number(url.searchParams.get("from")) || Date.now();
+        const hours = Math.min(24, Math.max(1, Number(url.searchParams.get("hours")) || 6));
+        return json(guideWindow(guide, from, from + hours * 3600_000));
     }
 
     if (parts[0] === "run" && method === "POST") {

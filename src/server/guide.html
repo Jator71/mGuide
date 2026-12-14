@@ -299,27 +299,20 @@
             const HOUR = 3600e3,
                 CH_W = 230,
                 PX_PER_HOUR = 300;
-            let channels = []; // [{id, name, number, sub, icon, progs: [...]}]
-            let viewStart = 0,
-                dataStart = 0,
-                dataEnd = 0;
+            // The server parses the XML and sends only the visible window.
+            let win = null; // { channels, programmes: {id: [...]}, dataStart, dataEnd, count }
+            let viewStart = 0;
+            let fileName = "";
+            let loadSeq = 0;
 
-            // XMLTV time: "20261214023000 +0000"
-            function parseTime(s) {
-                const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?/.exec(s || "");
-                if (!m) return NaN;
-                const utc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
-                const tz = m[7] ? (m[7][0] === "-" ? -1 : 1) * (+m[7].slice(1, 3) * 60 + +m[7].slice(3)) : 0;
-                return utc - tz * 60e3;
-            }
-            const text = (node, sel) => node.querySelector(sel)?.textContent ?? "";
             const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
             const fmtDay = (t) =>
                 new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+            const halfHour = (t) => Math.floor(t / (HOUR / 2)) * (HOUR / 2);
+            const spanMs = () => +$("#span").value * HOUR;
 
             async function loadFiles() {
-                const res = await fetch("/api/state");
-                const state = await res.json();
+                const state = await (await fetch("/api/state")).json();
                 const files = state.files.filter((f) => f.name.endsWith(".xml"));
                 const want = new URLSearchParams(location.search).get("file") || `${state.mergedName}.xml`;
                 $("#file").replaceChildren(
@@ -331,96 +324,53 @@
                     $("#msg").textContent = "No guide files yet. Build the guide from the admin page first.";
                     return;
                 }
-                await loadGuide($("#file").value);
-            }
-
-            async function loadGuide(name) {
-                $("#msg").classList.remove("hidden");
-                $("#msg").textContent = `Loading ${name}…`;
-                $("#grid").replaceChildren();
-                const res = await fetch(`/xmltv/${encodeURIComponent(name)}`);
-                if (!res.ok) {
-                    $("#msg").textContent = `Could not load ${name} (${res.status}).`;
-                    return;
-                }
-                const doc = new DOMParser().parseFromString(await res.text(), "application/xml");
-                if (doc.querySelector("parsererror")) {
-                    $("#msg").textContent = `${name} is not valid XML.`;
-                    return;
-                }
-
-                const byId = new Map();
-                for (const c of doc.querySelectorAll("channel")) {
-                    const names = [...c.querySelectorAll("display-name")].map((d) => d.textContent);
-                    const number = names.find((n) => /^\d+(\.\d+)?$/.test(n)) || "";
-                    const key = names[0] || c.getAttribute("id");
-                    const full = names.find((n) => n !== key && n !== number && !n.startsWith(number + " ")) || "";
-                    byId.set(c.getAttribute("id"), {
-                        id: c.getAttribute("id"),
-                        name: full || key,
-                        sub: full && full !== key ? key : "",
-                        number,
-                        icon: c.querySelector("icon")?.getAttribute("src") || "",
-                        progs: [],
-                    });
-                }
-                dataStart = Infinity;
-                dataEnd = -Infinity;
-                for (const p of doc.querySelectorAll("programme")) {
-                    const ch = byId.get(p.getAttribute("channel"));
-                    if (!ch) continue;
-                    const start = parseTime(p.getAttribute("start")),
-                        stop = parseTime(p.getAttribute("stop"));
-                    if (!(stop > start)) continue;
-                    dataStart = Math.min(dataStart, start);
-                    dataEnd = Math.max(dataEnd, stop);
-                    ch.progs.push({
-                        start,
-                        stop,
-                        title: text(p, "title"),
-                        subTitle: text(p, "sub-title"),
-                        desc: text(p, "desc"),
-                        episode:
-                            [...p.querySelectorAll("episode-num")].find((e) => e.getAttribute("system") === "onscreen")
-                                ?.textContent || "",
-                        categories: [...p.querySelectorAll("category")].map((c) => c.textContent),
-                        icon: p.querySelector("icon")?.getAttribute("src") || "",
-                        rating: text(p, "rating value"),
-                        isNew: !!p.querySelector("new"),
-                        isLive: !!p.querySelector("live"),
-                    });
-                }
-                channels = [...byId.values()];
-                for (const c of channels) c.progs.sort((a, b) => a.start - b.start);
-                const progCount = channels.reduce((n, c) => n + c.progs.length, 0);
-                $("#info").textContent = progCount
-                    ? `${channels.length} channels · ${progCount.toLocaleString()} programmes · ${fmtDay(dataStart)} to ${fmtDay(dataEnd)}`
-                    : `${channels.length} channels, no programmes`;
-
-                const days = [];
-                for (
-                    let d = new Date(dataStart).setHours(0, 0, 0, 0);
-                    d < dataEnd;
-                    d = new Date(d + 26 * HOUR).setHours(0, 0, 0, 0)
-                )
-                    days.push(d);
-                $("#day").replaceChildren(
-                    el("option", { value: "", textContent: "Jump to day" }),
-                    ...days.map((d) => el("option", { value: d, textContent: fmtDay(d) })),
-                );
-                $("#msg").classList.add("hidden");
-                goNow();
-            }
-
-            const halfHour = (t) => Math.floor(t / (HOUR / 2)) * (HOUR / 2);
-            function goNow() {
+                fileName = $("#file").value;
                 viewStart = halfHour(Date.now() - HOUR / 2);
+                await fetchWindow(true);
+            }
+
+            async function fetchWindow(first = false) {
+                const seq = ++loadSeq;
+                if (first) {
+                    $("#msg").classList.remove("hidden");
+                    $("#msg").textContent = `Loading ${fileName}…`;
+                }
+                const res = await fetch(
+                    `/api/guide?file=${encodeURIComponent(fileName)}&from=${viewStart}&hours=${$("#span").value}`,
+                );
+                const data = await res.json();
+                if (seq !== loadSeq) return; // a newer request superseded this one
+                if (!res.ok) {
+                    $("#msg").classList.remove("hidden");
+                    $("#msg").textContent = data.error || `Could not load ${fileName}.`;
+                    $("#grid").replaceChildren();
+                    return;
+                }
+                const daysChanged = !win || win.dataStart !== data.dataStart || win.dataEnd !== data.dataEnd;
+                win = data;
+                $("#msg").classList.add("hidden");
+                $("#info").textContent = data.count
+                    ? `${data.channels.length} channels · ${data.count.toLocaleString()} programmes · ${fmtDay(data.dataStart)} to ${fmtDay(data.dataEnd)}`
+                    : `${data.channels.length} channels, no programmes`;
+                if (daysChanged && data.dataStart) {
+                    const days = [];
+                    for (
+                        let d = new Date(data.dataStart).setHours(0, 0, 0, 0);
+                        d < data.dataEnd;
+                        d = new Date(d + 26 * HOUR).setHours(0, 0, 0, 0)
+                    )
+                        days.push(d);
+                    $("#day").replaceChildren(
+                        el("option", { value: "", textContent: "Jump to day" }),
+                        ...days.map((d) => el("option", { value: d, textContent: fmtDay(d) })),
+                    );
+                }
                 render();
-                $("#wrap").scrollLeft = 0;
             }
 
             function render() {
-                const span = +$("#span").value * HOUR,
+                if (!win) return;
+                const span = spanMs(),
                     viewEnd = viewStart + span;
                 const width = (span / HOUR) * PX_PER_HOUR;
                 const x = (t) => ((t - viewStart) / HOUR) * PX_PER_HOUR;
@@ -429,22 +379,21 @@
                 const times = el("div", { className: "times" });
                 times.style.width = width + "px";
                 for (let t = viewStart; t < viewEnd; t += HOUR / 2) {
+                    const d = new Date(t);
                     const label =
-                        new Date(t).getHours() === 0 && new Date(t).getMinutes() === 0
-                            ? `${fmtDay(t)} ${fmtTime(t)}`
-                            : fmtTime(t);
+                        d.getHours() === 0 && d.getMinutes() === 0 ? `${fmtDay(t)} ${fmtTime(t)}` : fmtTime(t);
                     const tick = el("div", { className: "tick", textContent: label });
                     tick.style.left = x(t) + "px";
                     times.append(tick);
                 }
-                const corner = el("div", { className: "corner", textContent: "" });
+                const corner = el("div", { className: "corner" });
                 corner.style.width = CH_W + "px";
                 corner.append(el("div", { className: "tick", textContent: fmtDay(viewStart) }));
                 const frag = document.createDocumentFragment();
                 frag.append(el("div", { className: "hdr" }, corner, times));
 
-                const shown = channels.filter(
-                    (c) => !q || [c.name, c.sub, c.number, c.id].some((v) => v.toLowerCase().includes(q)),
+                const shown = win.channels.filter(
+                    (c) => !q || [c.name, c.sub, c.number, c.id].some((v) => (v || "").toLowerCase().includes(q)),
                 );
                 for (const c of shown) {
                     const info = el("div", {}, el("div", { className: "nm", textContent: c.name, title: c.name }));
@@ -459,7 +408,7 @@
                     ch.style.width = CH_W + "px";
                     const track = el("div", { className: "track" });
                     track.style.width = width + "px";
-                    for (const p of c.progs) {
+                    for (const p of win.programmes[c.id] || []) {
                         if (p.stop <= viewStart || p.start >= viewEnd) continue;
                         const left = Math.max(0, x(p.start)),
                             right = Math.min(width, x(p.stop));
@@ -519,35 +468,45 @@
                 d.classList.remove("hidden");
             }
 
-            const step = () => (+$("#span").value * HOUR) / 2;
-            $("#prev").onclick = () => {
-                viewStart -= step();
-                render();
+            const move = (ms) => {
+                viewStart += ms;
+                fetchWindow();
             };
-            $("#next").onclick = () => {
-                viewStart += step();
-                render();
+            $("#prev").onclick = () => move(-spanMs() / 2);
+            $("#next").onclick = () => move(spanMs() / 2);
+            $("#now").onclick = () => {
+                viewStart = halfHour(Date.now() - HOUR / 2);
+                fetchWindow();
+                $("#wrap").scrollLeft = 0;
             };
-            $("#now").onclick = goNow;
-            $("#span").onchange = render;
-            $("#search").oninput = render;
+            $("#span").onchange = () => fetchWindow();
+            let searchTimer;
+            $("#search").oninput = () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(render, 150);
+            };
             $("#day").onchange = (e) => {
                 if (e.target.value) {
-                    viewStart = Math.max(+e.target.value, halfHour(dataStart));
-                    render();
+                    viewStart = Math.max(+e.target.value, halfHour(win?.dataStart || 0));
+                    fetchWindow();
                 }
                 e.target.value = "";
             };
             $("#file").onchange = (e) => {
-                history.replaceState(null, "", `?file=${encodeURIComponent(e.target.value)}`);
-                loadGuide(e.target.value);
+                fileName = e.target.value;
+                history.replaceState(null, "", `?file=${encodeURIComponent(fileName)}`);
+                win = null;
+                fetchWindow(true);
             };
             document.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") $("#detail").classList.add("hidden");
             });
+            // Keep the now-line moving without disturbing the scroll position.
             setInterval(() => {
-                if (document.visibilityState === "visible") render();
-            }, 60e3); // keep the now-line moving
+                const line = document.querySelector(".nowline");
+                if (line && document.visibilityState === "visible")
+                    line.style.left = CH_W + ((Date.now() - viewStart) / HOUR) * PX_PER_HOUR + "px";
+            }, 60e3);
             loadFiles().catch((err) => {
                 $("#msg").textContent = "Could not load the guide: " + err.message;
             });

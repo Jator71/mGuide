@@ -88,3 +88,45 @@ describe("output file names", () => {
         expect(lineupFileName(b, [a, b])).toBe("pluto-tv-b2");
     });
 });
+
+describe("guide view parsing", () => {
+    it("reads channels and programmes from generated XMLTV, and windows them", async () => {
+        const { parseGuide, guideWindow } = await import("./guidedata.js");
+        const guide = parseGuide(`<?xml version="1.0"?>
+<tv>
+  <channel id="10179">
+    <display-name>ESPNHD</display-name>
+    <display-name>206 ESPNHD</display-name>
+    <display-name>ESPN</display-name>
+    <display-name>206</display-name>
+    <icon src="https://x/espn.png" />
+  </channel>
+  <programme start="20261214010000 +0000" stop="20261214020000 +0000" channel="10179">
+    <title>SportsCenter &amp; More</title>
+    <sub-title>Late</sub-title>
+    <category lang="en">Sports</category>
+    <episode-num system="onscreen">S01E02</episode-num>
+    <new />
+  </programme>
+  <programme start="20261214020000 +0000" stop="20261214030000 +0000" channel="10179">
+    <title>NFL Live</title>
+  </programme>
+</tv>`);
+        expect(guide.channels).toEqual([
+            { id: "10179", name: "ESPN", sub: "ESPNHD", number: "206", icon: "https://x/espn.png" },
+        ]);
+        expect(guide.count).toBe(2);
+        const p = guide.programmes.get("10179")![0]!;
+        expect(p).toMatchObject({
+            title: "SportsCenter & More",
+            subTitle: "Late",
+            episode: "S01E02",
+            categories: ["Sports"],
+            isNew: true,
+            isLive: false,
+            start: Date.UTC(2026, 11, 14, 1),
+        });
+        const win = guideWindow(guide, Date.UTC(2026, 11, 14, 2, 30), Date.UTC(2026, 11, 14, 4));
+        expect(win.programmes["10179"]!.map((x) => x.title)).toEqual(["NFL Live"]);
+    });
+});
