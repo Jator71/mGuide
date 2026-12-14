@@ -45,6 +45,10 @@ before the first start and its lineups and channel lists are imported. Set
 `ADMIN_PASSWORD` to password-protect the admin page (the `/xmltv/` files stay open), and
 `ADMIN=false` to get the old command-line loop instead of the admin.
 
+The admin shows the mXML version under its name and checks GitHub every 6 hours; when a
+newer version is out, an ⬆ icon appears next to it with the update steps. Set
+`UPDATE_CHECK=false` to turn the check off.
+
 ## Finding the exact lineup IDs Gracenote uses
 
 Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:

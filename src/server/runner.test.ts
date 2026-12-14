@@ -60,3 +60,24 @@ describe("per-lineup refresh", () => {
         ]);
     });
 });
+
+describe("guideReach", () => {
+    it("reports the furthest, typical and shortest channel", async () => {
+        const { guideReach } = await import("./runner.js");
+        const ch = (end: string) => ({ events: [{ endTime: end }] }) as never;
+        const data = {
+            channels: [
+                ch("2026-12-15T00:00:00Z"),
+                ch("2026-12-28T00:00:00Z"),
+                ch("2026-12-16T00:00:00Z"),
+                { events: [] },
+            ],
+        } as never;
+        expect(guideReach(data)).toEqual({
+            through: "2026-12-28T00:00:00.000Z",
+            typical: "2026-12-16T00:00:00.000Z",
+            shortest: "2026-12-15T00:00:00.000Z",
+        });
+        expect(guideReach(undefined)).toEqual({});
+    });
+});

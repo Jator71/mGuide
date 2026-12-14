@@ -33,6 +33,7 @@ import {
 } from "./store.js";
 import { adminPage, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
+import { MXML_VERSION, updateInfo } from "./version.js";
 
 const port = Number(process.env["PORT"] || 7171);
 const adminUser = process.env["ADMIN_USER"] || "admin";
@@ -123,8 +124,15 @@ function authorized(req: Request): boolean {
     return atob(header.slice(6)) === `${adminUser}:${adminPassword}`;
 }
 
+function reachOf(id: string) {
+    const result = status.results.find((r) => r.id === id);
+    return { through: result?.through ?? null, typical: result?.typical ?? null, shortest: result?.shortest ?? null };
+}
+
 function publicState() {
     return {
+        version: MXML_VERSION,
+        update: updateInfo(),
         settings,
         choices: { refreshHours: refreshChoices, days: dayChoices },
         sources: sourceLabels,
@@ -139,7 +147,7 @@ function publicState() {
                 id: lineup.id,
                 refreshHours: lineupHours(lineup, settings),
                 lastDownload: state?.fetchedAt ?? null,
-                through: status.results.find((r) => r.id === lineup.id)?.through ?? null,
+                ...reachOf(lineup.id),
                 lastError: state?.ok === false ? (state.error ?? "failed") : null,
                 nextDownload:
                     lineup.enabled && lineup.selected.length
@@ -349,5 +357,7 @@ const server = Bun.serve({
     },
 });
 
-console.log(`mXML admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`);
+console.log(
+    `mXML v${MXML_VERSION} admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`,
+);
 console.log(`Guide URL: http://<server-ip>:${server.port}/xmltv/${mergedName}.xml.gz`);

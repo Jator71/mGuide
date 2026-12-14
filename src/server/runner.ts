@@ -28,6 +28,10 @@ export interface LineupResult {
     cached?: boolean;
     /** End of the last programme, i.e. how far ahead this lineup's guide reaches. */
     through?: string;
+    /** Median of each channel's last programme end: what a typical channel reaches. */
+    typical?: string;
+    /** The channel whose guide ends soonest (channels with no programmes are left out). */
+    shortest?: string;
 }
 
 /** Per-lineup refresh bookkeeping. */
@@ -121,6 +125,27 @@ export function guideThrough(data: GridApiResponse | undefined): string | undefi
         }
     }
     return Number.isFinite(max) ? new Date(max).toISOString() : undefined;
+}
+
+/** How far ahead the lineup reaches: furthest channel, typical (median) channel, and shortest channel. */
+export function guideReach(data: GridApiResponse | undefined): Pick<LineupResult, "through" | "typical" | "shortest"> {
+    const ends: number[] = [];
+    for (const c of data?.channels ?? []) {
+        let max = -Infinity;
+        for (const e of c.events) {
+            const t = Date.parse(e.endTime);
+            if (t > max) max = t;
+        }
+        if (Number.isFinite(max)) ends.push(max);
+    }
+    if (ends.length === 0) return {};
+    ends.sort((a, b) => a - b);
+    const iso = (t: number) => new Date(t).toISOString();
+    return {
+        through: iso(ends[ends.length - 1]!),
+        typical: iso(ends[Math.floor((ends.length - 1) / 2)]!),
+        shortest: iso(ends[0]!),
+    };
 }
 
 const daysAhead = (iso: string | undefined, now: number) =>
@@ -231,18 +256,20 @@ export async function runGuide(
                     signature: lineupSignature(lineup, settings),
                 });
                 const programmes = countProgrammes(data);
-                const through = guideThrough(data);
+                const reach = guideReach(data);
                 results.push({
                     id: lineup.id,
                     name: lineup.name,
                     file,
                     channels: data.channels.length,
                     programmes,
-                    through,
+                    ...reach,
                 });
                 console.log(
                     `${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s), ` +
-                        `guide reaches ${through ?? "-"} (${daysAhead(through, now)}; asked for ${settings.days})`,
+                        `guide reaches ${reach.through ?? "-"} (furthest channel ${daysAhead(reach.through, now)}, ` +
+                        `typical channel ${daysAhead(reach.typical, now)}, shortest ${daysAhead(reach.shortest, now)}; ` +
+                        `asked for ${settings.days})`,
                 );
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
@@ -257,7 +284,7 @@ export async function runGuide(
                     programmes: cached ? countProgrammes(cached) : 0,
                     error: message + (cached ? " (kept its last download)" : ""),
                     cached: Boolean(cached),
-                    through: guideThrough(cached),
+                    ...guideReach(cached),
                 });
             }
         } else {
@@ -269,7 +296,7 @@ export async function runGuide(
                 channels: cached!.channels.length,
                 programmes: countProgrammes(cached!),
                 cached: true,
-                through: guideThrough(cached),
+                ...guideReach(cached),
             });
         }
         nextStates[lineup.id] = state;
