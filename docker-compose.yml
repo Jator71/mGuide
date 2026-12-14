@@ -1,0 +1,24 @@
+# mXML: zap2xml with a web admin.
+#   docker compose up -d --build
+# Admin page:      http://<server-ip>:7171/
+# Dispatcharr EPG: http://<server-ip>:7171/xmltv/guide.xml.gz
+services:
+  mxml:
+    build: .
+    image: mxml:local
+    container_name: mxml
+    restart: unless-stopped
+    ports:
+      - "7171:7171"
+    environment:
+      TZ: America/New_York
+      # Optional: password-protect the admin page (user "admin" unless ADMIN_USER is set).
+      # Guide files under /xmltv/ stay open so Dispatcharr can download them.
+      # ADMIN_PASSWORD: change-me
+      # Optional: your own Plex token if the anonymous one stops working.
+      # PLEX_TOKEN: ""
+    volumes:
+      # Settings, channel lists and the generated guide files live here.
+      # Put a zap2xml YAML config here as streaming.yml before the first start
+      # to import its lineups and channel picks.
+      - ./data:/data

@@ -24,7 +24,9 @@
         "format": "prettier --write \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
         "format:check": "prettier --check \"**/*.{ts,mts,cts,js,mjs,cjs}\"",
         "typecheck": "tsc --noEmit",
-        "build": "bun run typecheck && rollup --config rollup.config.ts --configPlugin @rollup/plugin-typescript"
+        "build": "bun run typecheck && rollup --config rollup.config.ts --configPlugin @rollup/plugin-typescript && bun run build:server",
+        "build:server": "bun build src/server/main.ts --target=bun --outfile=dist/server.js",
+        "server": "bun src/server/main.ts"
     },
     "devDependencies": {
         "@eslint/js": "^9.31.0",

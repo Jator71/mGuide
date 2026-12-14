@@ -1,0 +1,385 @@
+/**
+ * One guide build: fetch every enabled lineup, write per-lineup and merged
+ * XMLTV files plus .gz copies into the output folder.
+ */
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { filterChannels } from "../channelfilter.js";
+import { getPlexListings } from "../plex.js";
+import { getPlutoListings } from "../pluto.js";
+import { getFastListings, isFastSource } from "../fast.js";
+import { getTVListingsWithLookup, type GridApiResponse } from "../tvlistings.js";
+import { mergeListings, type MergeListingInput } from "../merge.js";
+import { buildXmltv } from "../xmltv.js";
+import { toListingConfig } from "./channels.js";
+import { dataDir, outputDir, writeAtomic, type Lineup, type Settings } from "./store.js";
+
+export const mergedName = "guide";
+
+export interface LineupResult {
+    id: string;
+    name: string;
+    file: string;
+    channels: number;
+    programmes: number;
+    error?: string;
+    /** True when this run reused the last download instead of fetching. */
+    cached?: boolean;
+    /** End of the last programme, i.e. how far ahead this lineup's guide reaches. */
+    through?: string;
+    /** Median of each channel's last programme end: what a typical channel reaches. */
+    typical?: string;
+    /** The channel whose guide ends soonest (channels with no programmes are left out). */
+    shortest?: string;
+    /** End of the last placeholder entry, when placeholders run past the real programmes. */
+    padded?: string;
+    /** Number of placeholder entries (channel-name-only titles or 12h+ blocks). */
+    placeholders?: number;
+}
+
+/** Per-lineup refresh bookkeeping. */
+export interface LineupState {
+    /** Last successful download. */
+    fetchedAt?: string;
+    /** Last download attempt (successful or not). */
+    attemptedAt?: string;
+    ok?: boolean;
+    error?: string;
+    /** What the download covered; a change (ticks, days, lineup IDs) makes it due again. */
+    signature?: string;
+}
+
+export interface RunStatus {
+    running: boolean;
+    lastStart?: string;
+    lastEnd?: string;
+    lastOk?: boolean;
+    lastMessage?: string;
+    results: LineupResult[];
+    lineups?: Record<string, LineupState>;
+}
+
+const statusFile = join(dataDir, "status.json");
+
+export function loadStatus(): RunStatus {
+    try {
+        if (existsSync(statusFile)) {
+            return { ...(JSON.parse(readFileSync(statusFile, "utf-8")) as RunStatus), running: false };
+        }
+    } catch {
+        // start fresh
+    }
+    return { running: false, results: [] };
+}
+
+export function saveStatus(status: RunStatus): void {
+    writeAtomic(statusFile, JSON.stringify({ ...status, running: false }, null, 2));
+}
+
+/** File-name-safe version of a lineup name. */
+export function slug(name: string): string {
+    return (
+        name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 60) || "lineup"
+    );
+}
+
+export function lineupFileName(lineup: Lineup, all: Lineup[]): string {
+    const base = slug(lineup.name);
+    const clash = all.some((other) => other.id !== lineup.id && slug(other.name) === base);
+    return clash ? `${base}-${lineup.id}` : base;
+}
+
+function writeGuide(name: string, xml: string): void {
+    writeAtomic(join(outputDir, `${name}.xml`), xml);
+    writeAtomic(join(outputDir, `${name}.xml.gz`), gzipSync(xml, { level: 9 }));
+}
+
+async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiResponse> {
+    const config = toListingConfig(lineup, {
+        timespan: String(settings.days * 24),
+        timezone: settings.timezone,
+        channels: lineup.selected,
+    });
+    if (config.source === "plex") return getPlexListings(config);
+    if (config.source === "pluto") return getPlutoListings(config);
+    if (isFastSource(config.source)) return getFastListings(config);
+
+    const data = await getTVListingsWithLookup(config);
+    const { data: filtered, unmatched } = filterChannels(data, config.channels);
+    if (unmatched.length > 0) {
+        console.warn(`${lineup.name}: channels not in this lineup any more: ${unmatched.join(", ")}`);
+    }
+    return filtered;
+}
+
+const countProgrammes = (data: GridApiResponse) => data.channels.reduce((n, c) => n + c.events.length, 0);
+
+/** ISO time of the latest programme end, or undefined. */
+export function guideThrough(data: GridApiResponse | undefined): string | undefined {
+    let max = -Infinity;
+    for (const c of data?.channels ?? []) {
+        for (const e of c.events) {
+            const t = Date.parse(e.endTime);
+            if (t > max) max = t;
+        }
+    }
+    return Number.isFinite(max) ? new Date(max).toISOString() : undefined;
+}
+
+const looseName = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Filler entries some services add to pad out their schedule: a programme titled with just the channel's name,
+ * or one block of 12 hours or more. They stay in the guide but don't count toward how far it reaches.
+ */
+export function isPlaceholder(
+    channel: GridApiResponse["channels"][number],
+    event: GridApiResponse["channels"][number]["events"][number],
+): boolean {
+    const title = looseName(event.program?.title);
+    if (!title) return true;
+    if (title === looseName(channel.callSign) || title === looseName(channel.affiliateName)) return true;
+    return Date.parse(event.endTime) - Date.parse(event.startTime) >= 12 * 3600_000;
+}
+
+/**
+ * How far ahead the lineup reaches with real programmes: furthest channel, typical (median) channel and
+ * shortest channel, plus how far placeholder entries carry it.
+ */
+export function guideReach(
+    data: GridApiResponse | undefined,
+): Pick<LineupResult, "through" | "typical" | "shortest" | "padded" | "placeholders"> {
+    const ends: number[] = [];
+    let padded = -Infinity;
+    let placeholders = 0;
+    for (const c of data?.channels ?? []) {
+        let max = -Infinity;
+        for (const e of c.events) {
+            const t = Date.parse(e.endTime);
+            if (isPlaceholder(c, e)) {
+                placeholders++;
+                if (t > padded) padded = t;
+            } else if (t > max) max = t;
+        }
+        if (Number.isFinite(max)) ends.push(max);
+    }
+    const iso = (t: number) => new Date(t).toISOString();
+    ends.sort((a, b) => a - b);
+    const result: ReturnType<typeof guideReach> = { placeholders };
+    if (ends.length > 0) {
+        result.through = iso(ends[ends.length - 1]!);
+        result.typical = iso(ends[Math.floor((ends.length - 1) / 2)]!);
+        result.shortest = iso(ends[0]!);
+    }
+    if (Number.isFinite(padded) && (!result.through || padded > Date.parse(result.through)))
+        result.padded = iso(padded);
+    return result;
+}
+
+const daysAhead = (iso: string | undefined, now: number) =>
+    iso ? `${((Date.parse(iso) - now) / 86400_000).toFixed(1)} days ahead` : "no programmes";
+
+const cacheDir = join(dataDir, "cache");
+
+export function lineupSignature(lineup: Lineup, settings: Settings): string {
+    return JSON.stringify([
+        lineup.source,
+        lineup.lineupId ?? "",
+        lineup.headendId ?? "",
+        lineup.device ?? "",
+        lineup.country,
+        lineup.postalCode,
+        lineup.url ?? "",
+        [...lineup.selected].sort(),
+        settings.days,
+    ]);
+}
+
+/** The lineup's own cadence, or the global one. */
+export function lineupHours(lineup: Lineup, settings: Settings): number {
+    return lineup.refreshHours ?? settings.refreshHours;
+}
+
+/** When the lineup should next be downloaded (epoch ms; 0 = now). */
+export function lineupNextAt(lineup: Lineup, settings: Settings, state: LineupState | undefined): number {
+    if (!state?.fetchedAt || state.signature !== lineupSignature(lineup, settings)) {
+        // Never fetched, or its ticks/settings changed. After a failure, retry within the hour.
+        return state?.attemptedAt && state.ok === false
+            ? Date.parse(state.attemptedAt) + Math.min(1, lineupHours(lineup, settings)) * 3600_000
+            : 0;
+    }
+    const hours = lineupHours(lineup, settings);
+    if (state.ok === false && state.attemptedAt) {
+        return Date.parse(state.attemptedAt) + Math.min(1, hours) * 3600_000;
+    }
+    return Date.parse(state.fetchedAt) + hours * 3600_000;
+}
+
+export function activeLineups(settings: Settings): Lineup[] {
+    return settings.lineups.filter((l) => l.enabled && l.selected.length > 0);
+}
+
+function readCache(id: string): GridApiResponse | undefined {
+    const path = join(cacheDir, `${id}.json`);
+    if (!existsSync(path)) return undefined;
+    try {
+        return JSON.parse(readFileSync(path, "utf-8")) as GridApiResponse;
+    } catch {
+        return undefined;
+    }
+}
+
+function writeCache(id: string, data: GridApiResponse): void {
+    mkdirSync(cacheDir, { recursive: true });
+    writeAtomic(join(cacheDir, `${id}.json`), JSON.stringify(data));
+}
+
+/**
+ * Downloads the lineups that are due (or all with `force`), reuses the last
+ * download for the rest, and rewrites the per-lineup and merged files.
+ */
+export async function runGuide(
+    settings: Settings,
+    states: Record<string, LineupState>,
+    force = false,
+    now = Date.now(),
+): Promise<Omit<RunStatus, "running" | "lastStart">> {
+    const results: LineupResult[] = [];
+    const merged: MergeListingInput[] = [];
+    const active = activeLineups(settings);
+    const nextStates: Record<string, LineupState> = {};
+
+    if (active.length === 0) {
+        return {
+            lastEnd: new Date().toISOString(),
+            lastOk: false,
+            lastMessage: "No lineup has any channels ticked, so there is nothing to build.",
+            results,
+            lineups: states,
+        };
+    }
+
+    const due = active.filter((l) => force || lineupNextAt(l, settings, states[l.id]) <= now);
+    console.log(
+        `Building ${settings.days}-day guide: downloading ${due.length} of ${active.length} lineup(s)` +
+            (due.length < active.length ? ", reusing the last download for the rest" : ""),
+    );
+    for (const lineup of active) {
+        const file = lineupFileName(lineup, settings.lineups);
+        const state: LineupState = { ...states[lineup.id] };
+        const cached = readCache(lineup.id);
+        const isDue = due.includes(lineup) || !cached;
+        let data: GridApiResponse | undefined;
+        if (isDue) {
+            console.log(`--- ${lineup.name} (${lineup.source}, ${lineup.selected.length} channel(s) ticked)`);
+            state.attemptedAt = new Date(now).toISOString();
+            try {
+                data = await fetchLineup(lineup, settings);
+                writeGuide(file, buildXmltv(data, toListingConfig(lineup)));
+                writeCache(lineup.id, data);
+                Object.assign(state, {
+                    ok: true,
+                    error: undefined,
+                    fetchedAt: state.attemptedAt,
+                    signature: lineupSignature(lineup, settings),
+                });
+                const programmes = countProgrammes(data);
+                const reach = guideReach(data);
+                results.push({
+                    id: lineup.id,
+                    name: lineup.name,
+                    file,
+                    channels: data.channels.length,
+                    programmes,
+                    ...reach,
+                });
+                console.log(
+                    `${lineup.name}: ${data.channels.length} channel(s), ${programmes} programme(s), ` +
+                        `guide reaches ${reach.through ?? "-"} (furthest channel ${daysAhead(reach.through, now)}, ` +
+                        `typical channel ${daysAhead(reach.typical, now)}, shortest ${daysAhead(reach.shortest, now)}; ` +
+                        (reach.placeholders
+                            ? `${reach.placeholders} placeholder entr${reach.placeholders === 1 ? "y" : "ies"} left out` +
+                              (reach.padded ? `, which pad it to ${reach.padded}` : "") +
+                              "; "
+                            : "") +
+                        `asked for ${settings.days})`,
+                );
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                Object.assign(state, { ok: false, error: message });
+                console.error(`${lineup.name} failed: ${message}`);
+                data = cached;
+                results.push({
+                    id: lineup.id,
+                    name: lineup.name,
+                    file,
+                    channels: cached?.channels.length ?? 0,
+                    programmes: cached ? countProgrammes(cached) : 0,
+                    error: message + (cached ? " (kept its last download)" : ""),
+                    cached: Boolean(cached),
+                    ...guideReach(cached),
+                });
+            }
+        } else {
+            data = cached;
+            results.push({
+                id: lineup.id,
+                name: lineup.name,
+                file,
+                channels: cached!.channels.length,
+                programmes: countProgrammes(cached!),
+                cached: true,
+                ...guideReach(cached),
+            });
+        }
+        nextStates[lineup.id] = state;
+        if (data) merged.push({ label: lineup.name, data });
+    }
+
+    const failed = results.filter((r) => r.error).length;
+    if (merged.length > 0) {
+        const { data, stats } = mergeListings(merged, "first");
+        writeGuide(mergedName, buildXmltv(data, toListingConfig(active[0]!)));
+        console.log(`Merged guide: ${stats.channels} channel(s), ${stats.programmes} programme(s)`);
+        return {
+            lastEnd: new Date().toISOString(),
+            lastOk: failed === 0,
+            lastMessage:
+                `Wrote ${mergedName}.xml with ${stats.channels} channels and ${stats.programmes} programmes` +
+                ` (downloaded ${due.length} of ${active.length} lineups)` +
+                (failed ? `; ${failed} lineup(s) failed` : ""),
+            results,
+            lineups: nextStates,
+        };
+    }
+
+    return {
+        lastEnd: new Date().toISOString(),
+        lastOk: false,
+        lastMessage: "Every lineup failed; the previous guide files were left in place.",
+        results,
+        lineups: nextStates,
+    };
+}
+
+export interface OutputFile {
+    name: string;
+    size: number;
+    modified: string;
+}
+
+export function listOutputFiles(): OutputFile[] {
+    if (!existsSync(outputDir)) return [];
+    return readdirSync(outputDir)
+        .filter((name) => /\.xml(\.gz)?$/.test(name))
+        .map((name) => {
+            const stat = statSync(join(outputDir, name));
+            return { name, size: stat.size, modified: stat.mtime.toISOString() };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+}

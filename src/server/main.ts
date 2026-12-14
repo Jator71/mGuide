@@ -1,0 +1,369 @@
+/**
+ * mXML web admin (built on zap2xml): lineups, channel picking, schedule, and the XMLTV files
+ * Dispatcharr (or any XMLTV client) downloads.
+ */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { fetchProviders } from "../providers.js";
+import { UserAgent } from "../useragents.js";
+import { getChannels, isSelected, readChannelCache, selectionSet } from "./channels.js";
+import {
+    activeLineups,
+    lineupHours,
+    lineupNextAt,
+    listOutputFiles,
+    loadStatus,
+    mergedName,
+    runGuide,
+    saveStatus,
+    type RunStatus,
+} from "./runner.js";
+import {
+    cleanLineup,
+    cleanSettings,
+    dayChoices,
+    ensureDirs,
+    loadSettings,
+    outputDir,
+    refreshChoices,
+    saveSettings,
+    sourceLabels,
+    type Lineup,
+    type Settings,
+} from "./store.js";
+import { adminPage, guidePage } from "./ui.js";
+import { guideWindow, loadGuide } from "./guidedata.js";
+import { MXML_VERSION, updateInfo } from "./version.js";
+
+const port = Number(process.env["PORT"] || 7171);
+const adminUser = process.env["ADMIN_USER"] || "admin";
+const adminPassword = process.env["ADMIN_PASSWORD"] || "";
+
+// ---- log capture for the admin page ----
+const logLines: string[] = [];
+for (const level of ["log", "warn", "error"] as const) {
+    const original = console[level].bind(console);
+    console[level] = (...args: unknown[]) => {
+        original(...args);
+        const text = args
+            .map((a) => (a instanceof Error ? a.message : typeof a === "string" ? a : String(a)))
+            .join(" ");
+        const stamp = new Date().toLocaleTimeString("en-US", { hour12: false });
+        // Never echo tokens to the browser.
+        logLines.push(
+            `${stamp} ${level === "log" ? "" : level.toUpperCase() + " "}${text}`.replace(
+                /(X-Plex-Token=)[^&\s]+/g,
+                "$1***",
+            ),
+        );
+        if (logLines.length > 400) logLines.splice(0, logLines.length - 400);
+    };
+}
+
+ensureDirs();
+let settings: Settings = loadSettings();
+let status: RunStatus = loadStatus();
+
+/** The earliest time any active lineup is due (its own cadence or the global one). */
+function nextRunAt(): Date {
+    const active = activeLineups(settings);
+    if (active.length === 0) {
+        const last = status.lastStart ? Date.parse(status.lastStart) : 0;
+        return new Date(last + settings.refreshHours * 3600_000);
+    }
+    return new Date(Math.min(...active.map((l) => lineupNextAt(l, settings, status.lineups?.[l.id]))));
+}
+
+async function startRun(force = false): Promise<boolean> {
+    if (status.running) return false;
+    status = { ...status, running: true, lastStart: new Date().toISOString() };
+    console.log(`Guide run started`);
+    void (async () => {
+        try {
+            const result = await runGuide(settings, status.lineups ?? {}, force);
+            status = { ...status, ...result, running: false };
+            // Parse the new merged file now so the guide page opens quickly.
+            try {
+                loadGuide(`${mergedName}.xml`);
+            } catch (error) {
+                console.warn("Could not pre-load the guide view:", error);
+            }
+        } catch (error) {
+            status = {
+                ...status,
+                running: false,
+                lastEnd: new Date().toISOString(),
+                lastOk: false,
+                lastMessage: error instanceof Error ? error.message : String(error),
+            };
+        }
+        console.log(`Guide run finished: ${status.lastMessage}`);
+        saveStatus(status);
+    })();
+    return true;
+}
+
+// Scheduler: check every 30 seconds whether a run is due.
+setInterval(() => {
+    if (!status.running && Date.now() >= nextRunAt().getTime()) void startRun();
+}, 30_000);
+// First start (or stale guide): build shortly after boot.
+setTimeout(() => {
+    if (!status.running && Date.now() >= nextRunAt().getTime()) void startRun();
+}, 5_000);
+
+// ---- HTTP ----
+const json = (data: unknown, init: ResponseInit = {}) =>
+    new Response(JSON.stringify(data), { ...init, headers: { "Content-Type": "application/json", ...init.headers } });
+const fail = (message: string, code = 400) => json({ error: message }, { status: code });
+
+function authorized(req: Request): boolean {
+    if (!adminPassword) return true;
+    const header = req.headers.get("authorization") ?? "";
+    if (!header.startsWith("Basic ")) return false;
+    return atob(header.slice(6)) === `${adminUser}:${adminPassword}`;
+}
+
+function reachOf(id: string) {
+    const result = status.results.find((r) => r.id === id);
+    return {
+        through: result?.through ?? null,
+        typical: result?.typical ?? null,
+        shortest: result?.shortest ?? null,
+        padded: result?.padded ?? null,
+        placeholders: result?.placeholders ?? 0,
+    };
+}
+
+function publicState() {
+    return {
+        version: MXML_VERSION,
+        update: updateInfo(),
+        settings,
+        choices: { refreshHours: refreshChoices, days: dayChoices },
+        sources: sourceLabels,
+        status: { ...status, nextRun: nextRunAt().toISOString() },
+        files: listOutputFiles(),
+        mergedName,
+        lineups: settings.lineups.map((lineup) => {
+            const cache = readChannelCache(lineup);
+            const set = selectionSet(lineup);
+            const state = status.lineups?.[lineup.id];
+            return {
+                id: lineup.id,
+                refreshHours: lineupHours(lineup, settings),
+                lastDownload: state?.fetchedAt ?? null,
+                ...reachOf(lineup.id),
+                lastError: state?.ok === false ? (state.error ?? "failed") : null,
+                nextDownload:
+                    lineup.enabled && lineup.selected.length
+                        ? new Date(lineupNextAt(lineup, settings, state)).toISOString()
+                        : null,
+                channelsFetchedAt: cache?.fetchedAt ?? null,
+                total: cache?.channels.length ?? null,
+                ticked: cache ? cache.channels.filter((row) => isSelected(row, set)).length : lineup.selected.length,
+            };
+        }),
+        log: logLines.slice(-200),
+    };
+}
+
+function findLineup(id: string): Lineup | undefined {
+    return settings.lineups.find((l) => l.id === id);
+}
+
+function persist(next: Settings) {
+    settings = cleanSettings(next);
+    saveSettings(settings);
+}
+
+async function body<T>(req: Request): Promise<T> {
+    try {
+        return (await req.json()) as T;
+    } catch {
+        return {} as T;
+    }
+}
+
+async function handleApi(req: Request, url: URL): Promise<Response> {
+    const parts = url.pathname.split("/").filter(Boolean).slice(1); // drop "api"
+    const method = req.method;
+
+    if (parts[0] === "state" && method === "GET") return json(publicState());
+
+    if (parts[0] === "settings" && method === "PUT") {
+        const input = await body<Partial<Settings>>(req);
+        persist({
+            ...settings,
+            refreshHours: input.refreshHours ?? settings.refreshHours,
+            days: input.days ?? settings.days,
+        });
+        return json(publicState());
+    }
+
+    if (parts[0] === "guide" && method === "GET") {
+        const guide = loadGuide(url.searchParams.get("file") || `${mergedName}.xml`);
+        if (!guide) return fail("That guide file does not exist yet. Build the guide first.", 404);
+        const from = Number(url.searchParams.get("from")) || Date.now();
+        const hours = Math.min(24, Math.max(1, Number(url.searchParams.get("hours")) || 6));
+        return json(guideWindow(guide, from, from + hours * 3600_000));
+    }
+
+    if (parts[0] === "run" && method === "POST") {
+        const started = await startRun(true);
+        return json({ started, ...publicState() });
+    }
+
+    if (parts[0] === "providers" && method === "GET") {
+        const postalCode = (url.searchParams.get("postalCode") ?? "").trim();
+        const country = (url.searchParams.get("country") ?? "USA").trim().toUpperCase();
+        if (!postalCode) return fail("Enter a ZIP / postal code");
+        try {
+            return json(
+                await fetchProviders({ country, postalCode, userAgent: process.env["USER_AGENT"] || UserAgent }),
+            );
+        } catch (error) {
+            return fail(error instanceof Error ? error.message : String(error), 502);
+        }
+    }
+
+    // Every lineup's channels in one list (the "All channels" view).
+    if (parts[0] === "channels" && method === "GET") {
+        const refresh = url.searchParams.get("refresh") === "1";
+        const rows: unknown[] = [];
+        const errors: { lineup: string; error: string }[] = [];
+        for (const lineup of settings.lineups) {
+            try {
+                const cache = await getChannels(lineup, refresh);
+                const set = selectionSet(lineup);
+                for (const row of cache.channels) {
+                    const { aliases, ...rest } = row;
+                    rows.push({
+                        ...rest,
+                        lineupId: lineup.id,
+                        lineupName: lineup.name,
+                        source: sourceLabels[lineup.source],
+                        enabled: lineup.enabled,
+                        selected: isSelected(row, set),
+                    });
+                    void aliases;
+                }
+            } catch (error) {
+                errors.push({ lineup: lineup.name, error: error instanceof Error ? error.message : String(error) });
+            }
+        }
+        return json({ channels: rows, errors });
+    }
+
+    // Save ticks for several lineups at once: { selections: { [lineupId]: [channel ids] } }.
+    if (parts[0] === "selections" && method === "PUT") {
+        const input = await body<{ selections?: Record<string, string[]> }>(req);
+        const selections = input.selections ?? {};
+        persist({
+            ...settings,
+            lineups: settings.lineups.map((l) =>
+                Array.isArray(selections[l.id]) ? cleanLineup({ ...l, selected: selections[l.id] }) : l,
+            ),
+        });
+        return json(publicState());
+    }
+
+    if (parts[0] === "lineups") {
+        const id = parts[1];
+        if (!id && method === "POST") {
+            const lineup = cleanLineup({ ...(await body<Partial<Lineup>>(req)), id: undefined });
+            persist({ ...settings, lineups: [...settings.lineups, lineup] });
+            return json({ lineup, ...publicState() });
+        }
+        const lineup = id ? findLineup(id) : undefined;
+        if (!lineup) return fail("Lineup not found", 404);
+
+        if (!parts[2] && method === "PUT") {
+            const input = await body<Partial<Lineup>>(req);
+            const changed = cleanLineup({
+                ...lineup,
+                ...input,
+                id: lineup.id,
+                selected: input.selected ?? lineup.selected,
+            });
+            persist({ ...settings, lineups: settings.lineups.map((l) => (l.id === lineup.id ? changed : l)) });
+            return json(publicState());
+        }
+        if (!parts[2] && method === "DELETE") {
+            persist({ ...settings, lineups: settings.lineups.filter((l) => l.id !== lineup.id) });
+            return json(publicState());
+        }
+        if (parts[2] === "channels" && method === "GET") {
+            try {
+                const cache = await getChannels(lineup, url.searchParams.get("refresh") === "1");
+                const set = selectionSet(lineup);
+                return json({
+                    fetchedAt: cache.fetchedAt,
+                    channels: cache.channels.map(({ aliases: _aliases, ...row }) => ({
+                        ...row,
+                        selected: isSelected({ ...row, aliases: _aliases }, set),
+                    })),
+                });
+            } catch (error) {
+                console.error(`Channel list for ${lineup.name} failed:`, error);
+                return fail(error instanceof Error ? error.message : String(error), 502);
+            }
+        }
+    }
+
+    return fail("Not found", 404);
+}
+
+const server = Bun.serve({
+    port,
+    idleTimeout: 255,
+    async fetch(req) {
+        const url = new URL(req.url);
+
+        // Guide files are always open so Dispatcharr can fetch them without a password.
+        if (url.pathname.startsWith("/xmltv/") || /^\/[\w.-]+\.xml(\.gz)?$/.test(url.pathname)) {
+            const name = url.pathname.split("/").pop() ?? "";
+            const path = join(outputDir, name);
+            if (!/^[\w.-]+\.xml(\.gz)?$/.test(name) || !existsSync(path)) {
+                return new Response("Not found (has a guide run finished yet?)", { status: 404 });
+            }
+            return new Response(Bun.file(path), {
+                headers: {
+                    "Content-Type": name.endsWith(".gz") ? "application/gzip" : "application/xml; charset=utf-8",
+                    "Cache-Control": "no-cache",
+                },
+            });
+        }
+
+        if (url.pathname === "/healthz") return new Response("ok");
+
+        if (!authorized(req)) {
+            return new Response("Login required", {
+                status: 401,
+                headers: { "WWW-Authenticate": 'Basic realm="mXML admin"' },
+            });
+        }
+
+        if (url.pathname.startsWith("/api/")) {
+            try {
+                return await handleApi(req, url);
+            } catch (error) {
+                console.error("API error:", error);
+                return fail(error instanceof Error ? error.message : String(error), 500);
+            }
+        }
+
+        if (url.pathname === "/" || url.pathname === "/index.html") {
+            return new Response(adminPage, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+        }
+        if (url.pathname === "/guide" || url.pathname === "/guide/") {
+            return new Response(guidePage, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+        }
+        return new Response("Not found", { status: 404 });
+    },
+});
+
+console.log(
+    `mXML v${MXML_VERSION} admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`,
+);
+console.log(`Guide URL: http://<server-ip>:${server.port}/xmltv/${mergedName}.xml.gz`);

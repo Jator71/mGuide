@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>mXML admin</title>
+        <style>
+            :root {
+                --bg: #f6f7f9;
+                --card: #fff;
+                --text: #1c1f24;
+                --muted: #646b76;
+                --line: #dfe2e7;
+                --accent: #2563eb;
+                --accent-text: #fff;
+                --ok: #15803d;
+                --bad: #b91c1c;
+                --warn: #a16207;
+                --row: #f1f4f9;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --bg: #111318;
+                    --card: #1a1d24;
+                    --text: #e6e8ec;
+                    --muted: #9aa1ad;
+                    --line: #2c313b;
+                    --accent: #4c8dff;
+                    --accent-text: #fff;
+                    --ok: #4ade80;
+                    --bad: #f87171;
+                    --warn: #facc15;
+                    --row: #20242c;
+                }
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font:
+                    14px/1.45 system-ui,
+                    -apple-system,
+                    "Segoe UI",
+                    sans-serif;
+            }
+            header {
+                padding: 18px 24px;
+                border-bottom: 1px solid var(--line);
+                background: var(--card);
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+            header h1 {
+                font-size: 18px;
+                margin: 0;
+                line-height: 1.1;
+            }
+            .brand {
+                display: flex;
+                flex-direction: column;
+            }
+            .ver {
+                position: relative;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 11px;
+                color: var(--muted);
+            }
+            .update-btn {
+                border: 0;
+                border-radius: 50%;
+                width: 18px;
+                height: 18px;
+                padding: 0;
+                font-size: 11px;
+                line-height: 18px;
+                cursor: pointer;
+                background: var(--accent);
+                color: #fff;
+                animation: pulse 2s infinite;
+            }
+            @keyframes pulse {
+                50% {
+                    opacity: 0.55;
+                }
+            }
+            .update-pop {
+                position: absolute;
+                top: 22px;
+                left: 0;
+                z-index: 20;
+                width: 300px;
+                padding: 12px 14px;
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                background: var(--card);
+                color: var(--text);
+                font-size: 13px;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+            }
+            .update-pop p {
+                margin: 6px 0;
+            }
+            .update-pop pre {
+                margin: 6px 0 10px;
+                padding: 8px;
+                border-radius: 6px;
+                background: var(--bg);
+                font-size: 12px;
+                white-space: pre-wrap;
+            }
+            .update-pop a {
+                color: var(--accent);
+                font-weight: 600;
+            }
+            main {
+                max-width: 1100px;
+                margin: 0 auto;
+                padding: 20px 16px 60px;
+                display: grid;
+                gap: 16px;
+            }
+            .card {
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 16px 18px;
+            }
+            .card h2 {
+                font-size: 15px;
+                margin: 0 0 12px;
+            }
+            .row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                align-items: center;
+            }
+            .grid2 {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+                gap: 12px;
+            }
+            label {
+                color: var(--muted);
+                font-size: 12px;
+                display: grid;
+                gap: 4px;
+            }
+            input,
+            select {
+                font: inherit;
+                color: var(--text);
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 6px 8px;
+            }
+            button {
+                font: inherit;
+                border: 1px solid var(--line);
+                background: var(--card);
+                color: var(--text);
+                border-radius: 6px;
+                padding: 6px 12px;
+                cursor: pointer;
+            }
+            button.primary {
+                background: var(--accent);
+                border-color: var(--accent);
+                color: var(--accent-text);
+            }
+            button.danger {
+                color: var(--bad);
+            }
+            button:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+            .muted {
+                color: var(--muted);
+            }
+            .ok {
+                color: var(--ok);
+            }
+            .bad {
+                color: var(--bad);
+            }
+            .warn {
+                color: var(--warn);
+            }
+            .pill {
+                font-size: 12px;
+                padding: 2px 8px;
+                border-radius: 99px;
+                border: 1px solid var(--line);
+                color: var(--muted);
+            }
+            code.url {
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 13px;
+                word-break: break-all;
+            }
+            details.lineup {
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                margin-top: 10px;
+            }
+            details.lineup > summary {
+                list-style: none;
+                cursor: pointer;
+                padding: 10px 12px;
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                flex-wrap: wrap;
+            }
+            details.lineup > summary::-webkit-details-marker {
+                display: none;
+            }
+            details.lineup > summary .name {
+                font-weight: 600;
+            }
+            details.lineup > summary::before {
+                content: "▸";
+                color: var(--muted);
+            }
+            details.lineup[open] > summary::before {
+                content: "▾";
+            }
+            .lineup-body {
+                padding: 0 12px 12px;
+            }
+            .tablewrap {
+                max-height: 520px;
+                overflow: auto;
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                margin-top: 10px;
+            }
+            table {
+                border-collapse: collapse;
+                width: 100%;
+            }
+            th,
+            td {
+                text-align: left;
+                padding: 5px 10px;
+                border-bottom: 1px solid var(--line);
+                white-space: nowrap;
+            }
+            th {
+                position: sticky;
+                top: 0;
+                background: var(--card);
+                font-size: 12px;
+                color: var(--muted);
+                z-index: 1;
+            }
+            tbody tr:hover {
+                background: var(--row);
+            }
+            td.check,
+            th.check {
+                width: 34px;
+                text-align: center;
+            }
+            td.num {
+                font-variant-numeric: tabular-nums;
+            }
+            pre.log {
+                max-height: 260px;
+                overflow: auto;
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 8px;
+                font-size: 12px;
+                margin: 0;
+                white-space: pre-wrap;
+            }
+            .providers {
+                margin-top: 10px;
+            }
+            .hidden {
+                display: none !important;
+            }
+            .dirty {
+                color: var(--warn);
+                font-size: 12px;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <div class="brand">
+                <h1>mXML</h1>
+                <div class="ver">
+                    <span id="version">v…</span>
+                    <button id="updateBtn" class="update-btn" type="button" hidden title="A newer mXML is available">
+                        ⬆
+                    </button>
+                    <div id="updatePop" class="update-pop" hidden>
+                        <strong id="updateTitle">Update available</strong>
+                        <p class="muted" id="updateText"></p>
+                        <p>On the server, run:</p>
+                        <pre>
+cd /opt/docker/zap2xml
+git pull
+docker compose up -d --build</pre
+                        >
+                        <a id="updateLink" href="#" target="_blank" rel="noopener">See it on GitHub →</a>
+                    </div>
+                </div>
+            </div>
+            <span id="runPill" class="pill">loading…</span>
+            <a href="/guide" style="margin-left: auto; color: var(--accent); font-weight: 600">View TV guide →</a>
+        </header>
+        <main>
+            <section class="card">
+                <h2>Guide files</h2>
+                <div class="grid2">
+                    <div>
+                        <div class="muted" style="margin-bottom: 6px">
+                            Use this in Dispatcharr (EPG source, XMLTV URL):
+                        </div>
+                        <code class="url" id="mainUrl"></code>
+                        <div style="margin-top: 6px">
+                            <span class="muted">Uncompressed:</span> <a id="mainUrlXml" href="#"></a>
+                        </div>
+                    </div>
+                    <div>
+                        <div id="lastRun" class="muted"></div>
+                        <div id="nextRun" class="muted"></div>
+                        <div id="lastMsg" style="margin-top: 6px"></div>
+                        <div class="row" style="margin-top: 10px">
+                            <button class="primary" id="runNow">Build guide now</button>
+                            <a href="/guide" style="color: var(--accent)">View the guide</a>
+                        </div>
+                    </div>
+                </div>
+                <div id="fileList" class="muted" style="margin-top: 12px; font-size: 12px"></div>
+            </section>
+
+            <section class="card">
+                <h2>Schedule</h2>
+                <div class="row">
+                    <label
+                        >Refresh every
+                        <select id="refreshHours"></select
+                    ></label>
+                    <label
+                        >Days of guide data
+                        <select id="days"></select
+                    ></label>
+                    <button id="saveSchedule" style="align-self: end">Save</button>
+                    <span id="scheduleSaved" class="ok hidden" style="align-self: end">Saved</span>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>All channels</h2>
+                <div class="muted">
+                    Every channel from every lineup in one list, duplicates included. Ticks here and in each lineup are
+                    the same setting.
+                </div>
+                <details class="lineup" id="master">
+                    <summary>
+                        <span class="name">All lineups</span>
+                        <span class="pill count" id="masterCount">open to load</span>
+                    </summary>
+                    <div class="lineup-body">
+                        <div class="row">
+                            <input
+                                class="search"
+                                id="masterSearch"
+                                placeholder="Filter by name, number, ID, key or source"
+                                size="38"
+                            />
+                            <select id="masterSource">
+                                <option value="">All sources</option>
+                            </select>
+                            <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
+                                ><input type="checkbox" id="masterOnly" /> Only ticked</label
+                            >
+                            <button id="masterTickAll">Tick all shown</button>
+                            <button id="masterUntickAll">Untick all shown</button>
+                            <button id="masterReload">Reload all channel lists</button>
+                            <button class="primary" id="masterSave">Save channels</button>
+                            <span class="dirty hidden" id="masterDirty">Unsaved changes</span>
+                            <span class="status muted" id="masterStatus"></span>
+                        </div>
+                        <div class="tablewrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th class="check"></th>
+                                        <th>Channel name</th>
+                                        <th>Number</th>
+                                        <th>Gracenote ID</th>
+                                        <th>Key</th>
+                                        <th>Source</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="masterBody"></tbody>
+                            </table>
+                            <div id="masterHint" class="muted" style="padding: 12px">
+                                Type in the filter to list channels, or tick "Only ticked" to see what is in the guide.
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </section>
+
+            <section class="card">
+                <h2>Lineups</h2>
+                <div class="muted">
+                    Open a lineup to tick the channels that go into the guide. Lineups with no ticked channels are
+                    skipped.
+                </div>
+                <div id="lineups"></div>
+            </section>
+
+            <section class="card">
+                <h2>Add a lineup</h2>
+                <div class="row">
+                    <label
+                        >Source
+                        <select id="newSource">
+                            <option value="gracenote">Gracenote (cable, satellite, antenna)</option>
+                            <option value="plex">Plex free channels</option>
+                            <option value="pluto">Pluto TV</option>
+                            <option value="stirr">Stirr</option>
+                            <option value="lg">LG Channels</option>
+                            <option value="tcl">TCL TV+</option>
+                            <option value="xumo">Xumo Play</option>
+                            <option value="samsung">Samsung TV Plus</option>
+                            <option value="localnow">Local Now</option>
+                            <option value="rakuten">Rakuten TV</option>
+                            <option value="xmltv">Other XMLTV URL</option>
+                        </select>
+                    </label>
+                    <label>Name <input id="newName" placeholder="e.g. DirecTV channels" /></label>
+                </div>
+                <div id="urlFields" class="hidden" style="margin-top: 12px">
+                    <label
+                        >XMLTV URL (.xml or .xml.gz)
+                        <input id="newUrl" size="70" placeholder="https://example.com/epg.xml.gz"
+                    /></label>
+                </div>
+                <div id="gracenoteFields" style="margin-top: 12px">
+                    <div class="row">
+                        <label>Country <input id="newCountry" value="USA" size="5" /></label>
+                        <label>ZIP / postal code <input id="newZip" size="8" /></label>
+                        <button id="findLineups" style="align-self: end">Find lineups for this ZIP</button>
+                    </div>
+                    <div id="providers" class="providers"></div>
+                    <div class="row" style="margin-top: 10px">
+                        <label>Lineup ID <input id="newLineupId" placeholder="USA-DITV-DEFAULT" size="22" /></label>
+                        <label>Headend ID <input id="newHeadendId" placeholder="(auto)" size="10" /></label>
+                        <label>Device <input id="newDevice" placeholder="(auto)" size="4" /></label>
+                    </div>
+                    <div class="muted" style="font-size: 12px; margin-top: 6px">
+                        For antenna (OTA) channels, pick the "Antenna" row or use lineup ID USA-OTA plus your ZIP.
+                    </div>
+                </div>
+                <div class="row" style="margin-top: 12px">
+                    <button class="primary" id="addLineup">Add lineup</button><span id="addMsg" class="bad"></span>
+                </div>
+            </section>
+
+            <section class="card">
+                <h2>Activity</h2>
+                <pre class="log" id="log"></pre>
+            </section>
+        </main>
+
+        <template id="lineupTpl">
+            <details class="lineup">
+                <summary>
+                    <span class="name"></span>
+                    <span class="pill source"></span>
+                    <span class="pill count"></span>
+                    <span class="muted detail" style="font-size: 12px"></span>
+                </summary>
+                <div class="lineup-body">
+                    <div class="row">
+                        <label
+                            style="
+                                flex-direction: row;
+                                display: flex;
+                                align-items: center;
+                                gap: 6px;
+                                color: var(--text);
+                                font-size: 14px;
+                            "
+                            ><input type="checkbox" class="enabled" /> Include in guide</label
+                        >
+                        <label>Name <input class="rename" size="24" /></label>
+                        <label
+                            >Refresh this lineup
+                            <select class="cadence">
+                                <option value="">Use global</option>
+                                <option value="1">Every 1 hour</option>
+                                <option value="3">Every 3 hours</option>
+                                <option value="6">Every 6 hours</option>
+                                <option value="12">Every 12 hours</option>
+                                <option value="24">Every 24 hours</option>
+                            </select>
+                        </label>
+                        <button class="refresh">Reload channel list</button>
+                        <button class="danger remove">Delete lineup</button>
+                    </div>
+                    <div class="muted downloads" style="font-size: 12px; margin-top: 6px"></div>
+                    <div class="row" style="margin-top: 10px">
+                        <input class="search" placeholder="Filter by name, number, ID or key" size="34" />
+                        <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
+                            ><input type="checkbox" class="onlyTicked" /> Only ticked</label
+                        >
+                        <button class="tickAll">Tick all shown</button>
+                        <button class="untickAll">Untick all shown</button>
+                        <button class="primary save">Save channels</button>
+                        <span class="dirty hidden">Unsaved changes</span>
+                        <span class="status muted"></span>
+                    </div>
+                    <div class="tablewrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th class="check"></th>
+                                    <th>Channel name</th>
+                                    <th>Number</th>
+                                    <th>Gracenote ID</th>
+                                    <th>Key</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
+        </template>
+
+        <script>
+            const $ = (sel, root = document) => root.querySelector(sel);
+            const el = (tag, props = {}, ...children) => {
+                const node = Object.assign(document.createElement(tag), props);
+                for (const child of children) node.append(child);
+                return node;
+            };
+            async function api(path, options = {}) {
+                const res = await fetch("/api/" + path, {
+                    ...options,
+                    headers: { "Content-Type": "application/json" },
+                    body: options.body ? JSON.stringify(options.body) : undefined,
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || res.statusText);
+                return data;
+            }
+            const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
+            let sourceLabel = { gracenote: "Gracenote", plex: "Plex", pluto: "Pluto TV" };
+
+            let state = null;
+            const panels = new Map(); // lineup id -> panel controller
+
+            function renderVersion(version, update) {
+                if (!version) return;
+                $("#version").textContent = `v${version}`;
+                const available = Boolean(update && update.available);
+                $("#updateBtn").hidden = !available;
+                if (!available) {
+                    $("#updatePop").hidden = true;
+                    return;
+                }
+                $("#updateTitle").textContent = `mXML v${update.latest} is available`;
+                $("#updateText").textContent = `You are running v${version}.`;
+                $("#updateLink").href = update.url;
+            }
+            $("#updateBtn").addEventListener("click", (event) => {
+                event.stopPropagation();
+                $("#updatePop").hidden = !$("#updatePop").hidden;
+            });
+            document.addEventListener("click", (event) => {
+                if (!$("#updatePop").hidden && !event.target.closest("#updatePop")) $("#updatePop").hidden = true;
+            });
+
+            function renderState(next) {
+                state = next;
+                if (state.sources) sourceLabel = state.sources;
+                renderVersion(state.version, state.update);
+                const s = state.status;
+                const base = location.origin;
+                $("#mainUrl").textContent = `${base}/xmltv/${state.mergedName}.xml.gz`;
+                $("#mainUrlXml").textContent = `${base}/xmltv/${state.mergedName}.xml`;
+                $("#mainUrlXml").href = `/xmltv/${state.mergedName}.xml`;
+                $("#runPill").textContent = s.running
+                    ? "building guide…"
+                    : s.lastOk
+                      ? "last run OK"
+                      : s.lastEnd
+                        ? "last run had problems"
+                        : "not run yet";
+                $("#runPill").className = "pill " + (s.running ? "warn" : s.lastOk ? "ok" : s.lastEnd ? "bad" : "");
+                $("#runNow").disabled = s.running;
+                $("#lastRun").textContent = `Last run: ${fmt(s.lastEnd || s.lastStart)}`;
+                $("#nextRun").textContent = s.running ? "Running now" : `Next run: ${fmt(s.nextRun)}`;
+                $("#lastMsg").textContent = s.lastMessage || "";
+                $("#lastMsg").className = s.lastOk ? "ok" : "bad";
+                const errors = (s.results || []).filter((r) => r.error);
+                for (const r of errors)
+                    $("#lastMsg").append(el("div", { className: "bad", textContent: `${r.name}: ${r.error}` }));
+
+                const files = state.files;
+                const fileList = $("#fileList");
+                fileList.replaceChildren(files.length ? "Files: " : "No guide files yet.");
+                files.forEach((f, i) => {
+                    fileList.append(
+                        el("a", { href: `/xmltv/${f.name}`, textContent: f.name }),
+                        ` (${(f.size / 1024).toFixed(0)} KB)`,
+                    );
+                    if (f.name.endsWith(".xml"))
+                        fileList.append(
+                            " ",
+                            el("a", { href: `/guide?file=${encodeURIComponent(f.name)}`, textContent: "[view]" }),
+                        );
+                    if (i < files.length - 1) fileList.append(" · ");
+                });
+
+                for (const [id, choices] of [
+                    ["refreshHours", state.choices.refreshHours],
+                    ["days", state.choices.days],
+                ]) {
+                    const select = $("#" + id);
+                    if (!select.options.length) {
+                        for (const c of choices) {
+                            const label =
+                                id === "days" ? `${c} day${c > 1 ? "s" : ""}` : `${c} hour${c > 1 ? "s" : ""}`;
+                            select.append(el("option", { value: c, textContent: label }));
+                        }
+                        select.value = state.settings[id];
+                    }
+                }
+
+                // Lineup panels: keep existing ones (and their unsaved ticks), add/remove as needed.
+                const container = $("#lineups");
+                const ids = new Set(state.settings.lineups.map((l) => l.id));
+                for (const [id, panel] of panels)
+                    if (!ids.has(id)) {
+                        panel.root.remove();
+                        panels.delete(id);
+                    }
+                $(".empty", container)?.remove();
+                for (const lineup of state.settings.lineups) {
+                    let panel = panels.get(lineup.id);
+                    if (!panel) {
+                        panel = makePanel(lineup);
+                        panels.set(lineup.id, panel);
+                    }
+                    // Only insert new panels: moving an existing one resets its grid's scroll position.
+                    if (panel.root.parentNode !== container) container.append(panel.root);
+                    panel.update(
+                        lineup,
+                        state.lineups.find((l) => l.id === lineup.id),
+                    );
+                }
+                if (!state.settings.lineups.length)
+                    container.append(
+                        el("p", { className: "muted empty", textContent: "No lineups yet. Add one below." }),
+                    );
+
+                const log = $("#log");
+                const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+                log.textContent = state.log.join("\n");
+                if (atBottom) log.scrollTop = log.scrollHeight;
+            }
+
+            function makePanel(lineup) {
+                const root = $("#lineupTpl").content.firstElementChild.cloneNode(true);
+                const tbody = $("tbody", root);
+                let rows = null; // [{...row, selected}]
+                let dirty = false;
+                let current = lineup;
+
+                const setDirty = (value) => {
+                    dirty = value;
+                    $(".dirty", root).classList.toggle("hidden", !value);
+                };
+                const setStatus = (text, cls = "muted") => {
+                    const s = $(".status", root);
+                    s.textContent = text;
+                    s.className = "status " + cls;
+                };
+
+                function visibleRows() {
+                    const q = $(".search", root).value.trim().toLowerCase();
+                    const only = $(".onlyTicked", root).checked;
+                    return rows.filter(
+                        (r) =>
+                            (!only || r.selected) &&
+                            (!q ||
+                                [r.name, r.number, r.gracenoteId, r.key, r.id].some((v) =>
+                                    (v || "").toLowerCase().includes(q),
+                                )),
+                    );
+                }
+
+                function draw() {
+                    if (!rows) return;
+                    const frag = document.createDocumentFragment();
+                    for (const r of visibleRows()) {
+                        const box = el("input", { type: "checkbox", checked: r.selected });
+                        box.addEventListener("change", () => {
+                            r.selected = box.checked;
+                            setDirty(true);
+                            updateCount();
+                        });
+                        const tr = el(
+                            "tr",
+                            {},
+                            el("td", { className: "check" }, box),
+                            el("td", { textContent: r.name }),
+                            el("td", { className: "num", textContent: r.number }),
+                            el("td", { className: "num", textContent: r.gracenoteId }),
+                            el(
+                                "td",
+                                { textContent: r.key },
+                                r.guide === false
+                                    ? el("span", { className: "warn", textContent: " (no guide data)" })
+                                    : "",
+                            ),
+                        );
+                        tr.addEventListener("click", (e) => {
+                            if (e.target !== box) {
+                                box.checked = !box.checked;
+                                box.dispatchEvent(new Event("change"));
+                            }
+                        });
+                        frag.append(tr);
+                    }
+                    tbody.replaceChildren(frag);
+                    updateCount();
+                }
+
+                function updateCount(summary) {
+                    if (rows)
+                        $(".count", root).textContent =
+                            `${rows.filter((r) => r.selected).length} of ${rows.length} ticked`;
+                    else if (summary)
+                        $(".count", root).textContent =
+                            summary.total == null
+                                ? `${summary.ticked} ticked`
+                                : `${summary.ticked} of ${summary.total} ticked`;
+                }
+
+                async function load(refresh = false) {
+                    if (dirty && !confirm("Discard unsaved ticks?")) return;
+                    setStatus(refresh ? "Reloading channel list…" : "Loading channels…");
+                    tbody.replaceChildren();
+                    try {
+                        const data = await api(`lineups/${current.id}/channels${refresh ? "?refresh=1" : ""}`);
+                        rows = data.channels;
+                        setDirty(false);
+                        setStatus(`${rows.length} channels, list fetched ${fmt(data.fetchedAt)}`);
+                        draw();
+                    } catch (err) {
+                        setStatus("Could not load channels: " + err.message, "bad");
+                    }
+                }
+
+                root.addEventListener("toggle", () => {
+                    if (root.open && !rows) load();
+                });
+                $(".refresh", root).addEventListener("click", () => load(true));
+                $(".search", root).addEventListener("input", draw);
+                $(".onlyTicked", root).addEventListener("change", draw);
+                $(".tickAll", root).addEventListener("click", () => {
+                    visibleRows().forEach((r) => (r.selected = true));
+                    setDirty(true);
+                    draw();
+                });
+                $(".untickAll", root).addEventListener("click", () => {
+                    visibleRows().forEach((r) => (r.selected = false));
+                    setDirty(true);
+                    draw();
+                });
+                $(".save", root).addEventListener("click", async () => {
+                    if (!rows) return;
+                    try {
+                        renderState(
+                            await api(`lineups/${current.id}`, {
+                                method: "PUT",
+                                body: { selected: rows.filter((r) => r.selected).map((r) => r.id) },
+                            }),
+                        );
+                        setDirty(false);
+                        setStatus("Saved. The next guide build will use these channels.", "ok");
+                        masterInvalidate();
+                    } catch (err) {
+                        setStatus("Save failed: " + err.message, "bad");
+                    }
+                });
+                $(".cadence", root).addEventListener("change", async (e) => {
+                    renderState(
+                        await api(`lineups/${current.id}`, {
+                            method: "PUT",
+                            body: { refreshHours: e.target.value ? Number(e.target.value) : null },
+                        }),
+                    );
+                });
+                $(".enabled", root).addEventListener("change", async (e) => {
+                    renderState(
+                        await api(`lineups/${current.id}`, { method: "PUT", body: { enabled: e.target.checked } }),
+                    );
+                });
+                $(".rename", root).addEventListener("change", async (e) => {
+                    renderState(await api(`lineups/${current.id}`, { method: "PUT", body: { name: e.target.value } }));
+                });
+                $(".remove", root).addEventListener("click", async () => {
+                    if (!confirm(`Delete the lineup "${current.name}"?`)) return;
+                    renderState(await api(`lineups/${current.id}`, { method: "DELETE" }));
+                    masterInvalidate();
+                });
+
+                return {
+                    root,
+                    invalidate() {
+                        if (dirty) return;
+                        rows = null;
+                        tbody.replaceChildren();
+                        setStatus("");
+                        if (root.open) load();
+                    },
+                    update(next, summary) {
+                        current = next;
+                        $(".name", root).textContent = next.name;
+                        $(".source", root).textContent = sourceLabel[next.source] || next.source;
+                        $(".detail", root).textContent =
+                            next.source === "gracenote"
+                                ? `${next.lineupId}${next.headendId ? " · headend " + next.headendId : ""}${next.device ? " · device " + next.device : ""}${next.postalCode && next.postalCode !== "-" ? " · " + next.postalCode : ""}`
+                                : next.url || "";
+                        if (!next.enabled) $(".detail", root).textContent += " (not included)";
+                        $(".enabled", root).checked = next.enabled;
+                        if (document.activeElement !== $(".rename", root)) $(".rename", root).value = next.name;
+                        const cadence = $(".cadence", root);
+                        cadence.options[0].textContent = `Use global (every ${state.settings.refreshHours} h)`;
+                        if (document.activeElement !== cadence) cadence.value = next.refreshHours ?? "";
+                        if (summary) {
+                            const bits = [
+                                `Refreshes every ${summary.refreshHours} h${next.refreshHours ? " (own setting)" : ""}`,
+                            ];
+                            if (summary.lastDownload) bits.push(`last download ${fmt(summary.lastDownload)}`);
+                            if (summary.nextDownload) bits.push(`next ${fmt(summary.nextDownload)}`);
+                            if (summary.through) {
+                                const ahead = (iso) => ((Date.parse(iso) - Date.now()) / 86400e3).toFixed(1);
+                                let reach = `guide data through ${fmt(summary.through)} (${ahead(summary.through)} days`;
+                                // Channels in one lineup can reach very different distances (FAST feeds especially),
+                                // so show the typical and shortest channel when they fall well short of the furthest.
+                                const gap = (iso) => iso && Date.parse(summary.through) - Date.parse(iso) > 12 * 3600e3;
+                                if (gap(summary.typical)) reach += `; most channels ${ahead(summary.typical)} days`;
+                                if (gap(summary.shortest)) reach += `; shortest ${ahead(summary.shortest)} days`;
+                                else if (summary.shortest) reach += "; every channel reaches this far";
+                                if (summary.padded)
+                                    reach += `; placeholder entries run to ${ahead(summary.padded)} days`;
+                                bits.push(reach + ")");
+                            }
+                            if (summary.lastError) bits.push(`last try failed: ${summary.lastError}`);
+                            $(".downloads", root).textContent = bits.join(" · ");
+                            $(".downloads", root).className = "downloads " + (summary.lastError ? "bad" : "muted");
+                        }
+                        if (!rows) updateCount(summary);
+                        else updateCount();
+                    },
+                };
+            }
+
+            // ---- All channels (master list) ----
+            const master = { rows: null, dirty: false, changed: new Set() };
+            const masterSetDirty = (v) => {
+                master.dirty = v;
+                if (!v) master.changed.clear();
+                $("#masterDirty").classList.toggle("hidden", !v);
+            };
+            const masterStatus = (text, cls = "muted") => {
+                $("#masterStatus").textContent = text;
+                $("#masterStatus").className = "status " + cls;
+            };
+            function masterVisible() {
+                const q = $("#masterSearch").value.trim().toLowerCase();
+                const only = $("#masterOnly").checked;
+                const src = $("#masterSource").value;
+                // Nothing is listed until you type a filter (or ask for the ticked ones).
+                if (!q && !only) return [];
+                return master.rows.filter(
+                    (r) =>
+                        (!only || r.selected) &&
+                        (!src || r.lineupId === src) &&
+                        (!q ||
+                            [r.name, r.number, r.gracenoteId, r.key, r.id, r.lineupName, r.source].some((v) =>
+                                (v || "").toLowerCase().includes(q),
+                            )),
+                );
+            }
+            function masterCount() {
+                if (!master.rows) return;
+                $("#masterCount").textContent =
+                    `${master.rows.filter((r) => r.selected).length} of ${master.rows.length} ticked`;
+            }
+            function masterDraw() {
+                if (!master.rows) return;
+                $("#masterHint").classList.toggle(
+                    "hidden",
+                    Boolean($("#masterSearch").value.trim() || $("#masterOnly").checked),
+                );
+                const frag = document.createDocumentFragment();
+                for (const r of masterVisible()) {
+                    const box = el("input", { type: "checkbox", checked: r.selected });
+                    box.addEventListener("change", () => {
+                        r.selected = box.checked;
+                        master.changed.add(r.lineupId);
+                        masterSetDirty(true);
+                        masterCount();
+                    });
+                    const tr = el(
+                        "tr",
+                        {},
+                        el("td", { className: "check" }, box),
+                        el("td", { textContent: r.name }),
+                        el("td", { className: "num", textContent: r.number }),
+                        el("td", { className: "num", textContent: r.gracenoteId }),
+                        el(
+                            "td",
+                            { textContent: r.key },
+                            r.guide === false ? el("span", { className: "warn", textContent: " (no guide data)" }) : "",
+                        ),
+                        el("td", {
+                            textContent: r.lineupName === r.source ? r.source : `${r.source} · ${r.lineupName}`,
+                            className: r.enabled ? "" : "muted",
+                            title: r.enabled ? "" : "This lineup is not included in the guide",
+                        }),
+                    );
+                    tr.addEventListener("click", (e) => {
+                        if (e.target !== box) {
+                            box.checked = !box.checked;
+                            box.dispatchEvent(new Event("change"));
+                        }
+                    });
+                    frag.append(tr);
+                }
+                $("#masterBody").replaceChildren(frag);
+                masterCount();
+            }
+            async function masterLoad(refresh = false) {
+                if (master.dirty && !confirm("Discard unsaved ticks?")) return;
+                masterStatus(
+                    refresh ? "Reloading every lineup's channels (this can take a minute)…" : "Loading channels…",
+                );
+                $("#masterBody").replaceChildren();
+                try {
+                    const data = await api(`channels${refresh ? "?refresh=1" : ""}`);
+                    master.rows = data.channels;
+                    masterSetDirty(false);
+                    const sel = $("#masterSource");
+                    const keep = sel.value;
+                    sel.replaceChildren(
+                        el("option", { value: "", textContent: "All sources" }),
+                        ...state.settings.lineups.map((l) => el("option", { value: l.id, textContent: l.name })),
+                    );
+                    sel.value = keep;
+                    masterStatus(
+                        `${master.rows.length} channels` +
+                            (data.errors.length
+                                ? `. Could not load: ${data.errors.map((e) => e.lineup).join(", ")}`
+                                : ""),
+                        data.errors.length ? "bad" : "muted",
+                    );
+                    masterDraw();
+                } catch (err) {
+                    masterStatus("Could not load channels: " + err.message, "bad");
+                }
+            }
+            function masterInvalidate() {
+                if (master.dirty) return;
+                master.rows = null;
+                $("#masterCount").textContent = "open to load";
+                if ($("#master").open) masterLoad();
+            }
+            $("#master").addEventListener("toggle", () => {
+                if ($("#master").open && !master.rows) masterLoad();
+            });
+            $("#masterSearch").addEventListener("input", masterDraw);
+            $("#masterOnly").addEventListener("change", masterDraw);
+            $("#masterSource").addEventListener("change", masterDraw);
+            $("#masterReload").addEventListener("click", () => masterLoad(true));
+            $("#masterTickAll").addEventListener("click", () => {
+                masterVisible().forEach((r) => {
+                    r.selected = true;
+                    master.changed.add(r.lineupId);
+                });
+                masterSetDirty(true);
+                masterDraw();
+            });
+            $("#masterUntickAll").addEventListener("click", () => {
+                masterVisible().forEach((r) => {
+                    r.selected = false;
+                    master.changed.add(r.lineupId);
+                });
+                masterSetDirty(true);
+                masterDraw();
+            });
+            $("#masterSave").addEventListener("click", async () => {
+                if (!master.rows) return;
+                const selections = {};
+                for (const id of master.changed) {
+                    selections[id] = master.rows.filter((r) => r.lineupId === id && r.selected).map((r) => r.id);
+                }
+                try {
+                    renderState(await api("selections", { method: "PUT", body: { selections } }));
+                    masterSetDirty(false);
+                    masterStatus("Saved. The next guide build will use these channels.", "ok");
+                    for (const id of Object.keys(selections)) panels.get(id)?.invalidate();
+                } catch (err) {
+                    masterStatus("Save failed: " + err.message, "bad");
+                }
+            });
+
+            async function refreshState() {
+                try {
+                    renderState(await api("state"));
+                } catch (err) {
+                    $("#runPill").textContent = "admin unreachable";
+                }
+            }
+
+            $("#runNow").addEventListener("click", async () => {
+                renderState(await api("run", { method: "POST" }));
+            });
+            $("#saveSchedule").addEventListener("click", async () => {
+                renderState(
+                    await api("settings", {
+                        method: "PUT",
+                        body: { refreshHours: Number($("#refreshHours").value), days: Number($("#days").value) },
+                    }),
+                );
+                $("#scheduleSaved").classList.remove("hidden");
+                setTimeout(() => $("#scheduleSaved").classList.add("hidden"), 2000);
+            });
+
+            $("#newSource").addEventListener("change", () => {
+                $("#gracenoteFields").classList.toggle("hidden", $("#newSource").value !== "gracenote");
+                $("#urlFields").classList.toggle("hidden", $("#newSource").value !== "xmltv");
+            });
+            $("#findLineups").addEventListener("click", async () => {
+                const box = $("#providers");
+                box.replaceChildren(el("span", { className: "muted", textContent: "Looking up lineups…" }));
+                try {
+                    const list = await api(
+                        `providers?country=${encodeURIComponent($("#newCountry").value)}&postalCode=${encodeURIComponent($("#newZip").value)}`,
+                    );
+                    const table = el(
+                        "table",
+                        {},
+                        el(
+                            "thead",
+                            {},
+                            el(
+                                "tr",
+                                {},
+                                ...["", "Provider", "Type", "Lineup ID", "Headend", "Device"].map((h) =>
+                                    el("th", { textContent: h }),
+                                ),
+                            ),
+                        ),
+                    );
+                    const tb = el("tbody");
+                    for (const p of list) {
+                        const use = el("button", { textContent: "Use" });
+                        use.addEventListener("click", () => {
+                            $("#newLineupId").value = p.lineupId;
+                            $("#newHeadendId").value = p.headendId;
+                            $("#newDevice").value = p.device || "-";
+                            if (!$("#newName").value) $("#newName").value = p.name;
+                        });
+                        tb.append(
+                            el(
+                                "tr",
+                                {},
+                                el("td", {}, use),
+                                el("td", { textContent: p.name }),
+                                el("td", { textContent: p.type }),
+                                el("td", { textContent: p.lineupId }),
+                                el("td", { textContent: p.headendId }),
+                                el("td", { textContent: p.device || "-" }),
+                            ),
+                        );
+                    }
+                    table.append(tb);
+                    box.replaceChildren(
+                        list.length
+                            ? el("div", { className: "tablewrap" }, table)
+                            : el("span", { className: "muted", textContent: "No lineups found for that ZIP." }),
+                    );
+                } catch (err) {
+                    box.replaceChildren(el("span", { className: "bad", textContent: err.message }));
+                }
+            });
+            $("#addLineup").addEventListener("click", async () => {
+                const source = $("#newSource").value;
+                const body = { source, name: $("#newName").value };
+                if (source === "xmltv") {
+                    body.url = $("#newUrl").value.trim();
+                    if (!/^https?:\/\//.test(body.url)) {
+                        $("#addMsg").textContent = "Enter the XMLTV file's http(s) URL.";
+                        return;
+                    }
+                }
+                if (source === "gracenote") {
+                    Object.assign(body, {
+                        country: $("#newCountry").value,
+                        postalCode: $("#newZip").value,
+                        lineupId: $("#newLineupId").value,
+                        headendId: $("#newHeadendId").value,
+                        device: $("#newDevice").value,
+                    });
+                    if (!body.lineupId) {
+                        $("#addMsg").textContent = "Pick a lineup (Find lineups) or type a lineup ID.";
+                        return;
+                    }
+                }
+                $("#addMsg").textContent = "";
+                try {
+                    const result = await api("lineups", { method: "POST", body });
+                    renderState(result);
+                    masterInvalidate();
+                    const panel = panels.get(result.lineup.id);
+                    if (panel) {
+                        panel.root.open = true;
+                        panel.root.scrollIntoView({ behavior: "smooth" });
+                    }
+                    for (const id of ["newName", "newLineupId", "newHeadendId", "newDevice", "newUrl"])
+                        $("#" + id).value = "";
+                    $("#providers").replaceChildren();
+                } catch (err) {
+                    $("#addMsg").textContent = err.message;
+                }
+            });
+
+            refreshState();
+            setInterval(refreshState, 5000);
+        </script>
+    </body>
+</html>
