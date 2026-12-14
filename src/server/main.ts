@@ -191,6 +191,47 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         }
     }
 
+    // Every lineup's channels in one list (the "All channels" view).
+    if (parts[0] === "channels" && method === "GET") {
+        const refresh = url.searchParams.get("refresh") === "1";
+        const rows: unknown[] = [];
+        const errors: { lineup: string; error: string }[] = [];
+        for (const lineup of settings.lineups) {
+            try {
+                const cache = await getChannels(lineup, refresh);
+                const set = selectionSet(lineup);
+                for (const row of cache.channels) {
+                    const { aliases, ...rest } = row;
+                    rows.push({
+                        ...rest,
+                        lineupId: lineup.id,
+                        lineupName: lineup.name,
+                        source: sourceLabels[lineup.source],
+                        enabled: lineup.enabled,
+                        selected: isSelected(row, set),
+                    });
+                    void aliases;
+                }
+            } catch (error) {
+                errors.push({ lineup: lineup.name, error: error instanceof Error ? error.message : String(error) });
+            }
+        }
+        return json({ channels: rows, errors });
+    }
+
+    // Save ticks for several lineups at once: { selections: { [lineupId]: [channel ids] } }.
+    if (parts[0] === "selections" && method === "PUT") {
+        const input = await body<{ selections?: Record<string, string[]> }>(req);
+        const selections = input.selections ?? {};
+        persist({
+            ...settings,
+            lineups: settings.lineups.map((l) =>
+                Array.isArray(selections[l.id]) ? cleanLineup({ ...l, selected: selections[l.id] }) : l,
+            ),
+        });
+        return json(publicState());
+    }
+
     if (parts[0] === "lineups") {
         const id = parts[1];
         if (!id && method === "POST") {

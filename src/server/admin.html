@@ -288,6 +288,57 @@
             </section>
 
             <section class="card">
+                <h2>All channels</h2>
+                <div class="muted">
+                    Every channel from every lineup in one list, duplicates included. Ticks here and in each lineup are
+                    the same setting.
+                </div>
+                <details class="lineup" id="master">
+                    <summary>
+                        <span class="name">All lineups</span>
+                        <span class="pill count" id="masterCount">open to load</span>
+                    </summary>
+                    <div class="lineup-body">
+                        <div class="row">
+                            <input
+                                class="search"
+                                id="masterSearch"
+                                placeholder="Filter by name, number, ID, key or source"
+                                size="38"
+                            />
+                            <select id="masterSource">
+                                <option value="">All sources</option>
+                            </select>
+                            <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
+                                ><input type="checkbox" id="masterOnly" /> Only ticked</label
+                            >
+                            <button id="masterTickAll">Tick all shown</button>
+                            <button id="masterUntickAll">Untick all shown</button>
+                            <button id="masterReload">Reload all channel lists</button>
+                            <button class="primary" id="masterSave">Save channels</button>
+                            <span class="dirty hidden" id="masterDirty">Unsaved changes</span>
+                            <span class="status muted" id="masterStatus"></span>
+                        </div>
+                        <div class="tablewrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th class="check"></th>
+                                        <th>Channel name</th>
+                                        <th>Number</th>
+                                        <th>Gracenote ID</th>
+                                        <th>Key</th>
+                                        <th>Source</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="masterBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </details>
+            </section>
+
+            <section class="card">
                 <h2>Lineups</h2>
                 <div class="muted">
                     Open a lineup to tick the channels that go into the guide. Lineups with no ticked channels are
@@ -636,6 +687,7 @@
                         );
                         setDirty(false);
                         setStatus("Saved. The next guide build will use these channels.", "ok");
+                        masterInvalidate();
                     } catch (err) {
                         setStatus("Save failed: " + err.message, "bad");
                     }
@@ -651,10 +703,18 @@
                 $(".remove", root).addEventListener("click", async () => {
                     if (!confirm(`Delete the lineup "${current.name}"?`)) return;
                     renderState(await api(`lineups/${current.id}`, { method: "DELETE" }));
+                    masterInvalidate();
                 });
 
                 return {
                     root,
+                    invalidate() {
+                        if (dirty) return;
+                        rows = null;
+                        tbody.replaceChildren();
+                        setStatus("");
+                        if (root.open) load();
+                    },
                     update(next, summary) {
                         current = next;
                         $(".name", root).textContent = next.name;
@@ -671,6 +731,150 @@
                     },
                 };
             }
+
+            // ---- All channels (master list) ----
+            const master = { rows: null, dirty: false, changed: new Set() };
+            const masterSetDirty = (v) => {
+                master.dirty = v;
+                if (!v) master.changed.clear();
+                $("#masterDirty").classList.toggle("hidden", !v);
+            };
+            const masterStatus = (text, cls = "muted") => {
+                $("#masterStatus").textContent = text;
+                $("#masterStatus").className = "status " + cls;
+            };
+            function masterVisible() {
+                const q = $("#masterSearch").value.trim().toLowerCase();
+                const only = $("#masterOnly").checked;
+                const src = $("#masterSource").value;
+                return master.rows.filter(
+                    (r) =>
+                        (!only || r.selected) &&
+                        (!src || r.lineupId === src) &&
+                        (!q ||
+                            [r.name, r.number, r.gracenoteId, r.key, r.id, r.lineupName, r.source].some((v) =>
+                                (v || "").toLowerCase().includes(q),
+                            )),
+                );
+            }
+            function masterCount() {
+                if (!master.rows) return;
+                $("#masterCount").textContent =
+                    `${master.rows.filter((r) => r.selected).length} of ${master.rows.length} ticked`;
+            }
+            function masterDraw() {
+                if (!master.rows) return;
+                const frag = document.createDocumentFragment();
+                for (const r of masterVisible()) {
+                    const box = el("input", { type: "checkbox", checked: r.selected });
+                    box.addEventListener("change", () => {
+                        r.selected = box.checked;
+                        master.changed.add(r.lineupId);
+                        masterSetDirty(true);
+                        masterCount();
+                    });
+                    const tr = el(
+                        "tr",
+                        {},
+                        el("td", { className: "check" }, box),
+                        el("td", { textContent: r.name }),
+                        el("td", { className: "num", textContent: r.number }),
+                        el("td", { className: "num", textContent: r.gracenoteId }),
+                        el(
+                            "td",
+                            { textContent: r.key },
+                            r.guide === false ? el("span", { className: "warn", textContent: " (no guide data)" }) : "",
+                        ),
+                        el("td", {
+                            textContent: r.lineupName === r.source ? r.source : `${r.source} · ${r.lineupName}`,
+                            className: r.enabled ? "" : "muted",
+                            title: r.enabled ? "" : "This lineup is not included in the guide",
+                        }),
+                    );
+                    tr.addEventListener("click", (e) => {
+                        if (e.target !== box) {
+                            box.checked = !box.checked;
+                            box.dispatchEvent(new Event("change"));
+                        }
+                    });
+                    frag.append(tr);
+                }
+                $("#masterBody").replaceChildren(frag);
+                masterCount();
+            }
+            async function masterLoad(refresh = false) {
+                if (master.dirty && !confirm("Discard unsaved ticks?")) return;
+                masterStatus(
+                    refresh ? "Reloading every lineup's channels (this can take a minute)…" : "Loading channels…",
+                );
+                $("#masterBody").replaceChildren();
+                try {
+                    const data = await api(`channels${refresh ? "?refresh=1" : ""}`);
+                    master.rows = data.channels;
+                    masterSetDirty(false);
+                    const sel = $("#masterSource");
+                    const keep = sel.value;
+                    sel.replaceChildren(
+                        el("option", { value: "", textContent: "All sources" }),
+                        ...state.settings.lineups.map((l) => el("option", { value: l.id, textContent: l.name })),
+                    );
+                    sel.value = keep;
+                    masterStatus(
+                        `${master.rows.length} channels` +
+                            (data.errors.length
+                                ? `. Could not load: ${data.errors.map((e) => e.lineup).join(", ")}`
+                                : ""),
+                        data.errors.length ? "bad" : "muted",
+                    );
+                    masterDraw();
+                } catch (err) {
+                    masterStatus("Could not load channels: " + err.message, "bad");
+                }
+            }
+            function masterInvalidate() {
+                if (master.dirty) return;
+                master.rows = null;
+                $("#masterCount").textContent = "open to load";
+                if ($("#master").open) masterLoad();
+            }
+            $("#master").addEventListener("toggle", () => {
+                if ($("#master").open && !master.rows) masterLoad();
+            });
+            $("#masterSearch").addEventListener("input", masterDraw);
+            $("#masterOnly").addEventListener("change", masterDraw);
+            $("#masterSource").addEventListener("change", masterDraw);
+            $("#masterReload").addEventListener("click", () => masterLoad(true));
+            $("#masterTickAll").addEventListener("click", () => {
+                masterVisible().forEach((r) => {
+                    r.selected = true;
+                    master.changed.add(r.lineupId);
+                });
+                masterSetDirty(true);
+                masterDraw();
+            });
+            $("#masterUntickAll").addEventListener("click", () => {
+                masterVisible().forEach((r) => {
+                    r.selected = false;
+                    master.changed.add(r.lineupId);
+                });
+                masterSetDirty(true);
+                masterDraw();
+            });
+            $("#masterSave").addEventListener("click", async () => {
+                if (!master.rows) return;
+                const selections = {};
+                for (const id of master.changed) {
+                    selections[id] = master.rows.filter((r) => r.lineupId === id && r.selected).map((r) => r.id);
+                }
+                try {
+                    renderState(await api("selections", { method: "PUT", body: { selections } }));
+                    masterSetDirty(false);
+                    masterStatus("Saved. The next guide build will use these channels.", "ok");
+                    for (const id of Object.keys(selections)) panels.get(id)?.invalidate();
+                } catch (err) {
+                    masterStatus("Save failed: " + err.message, "bad");
+                }
+            });
 
             async function refreshState() {
                 try {
@@ -779,6 +983,7 @@
                 try {
                     const result = await api("lineups", { method: "POST", body });
                     renderState(result);
+                    masterInvalidate();
                     const panel = panels.get(result.lineup.id);
                     if (panel) {
                         panel.root.open = true;
