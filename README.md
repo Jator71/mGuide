@@ -19,7 +19,7 @@ schedule and serves the files over HTTP, so Dispatcharr (or Plex, Jellyfin, Chan
 can download them.
 
 ```sh
-git clone https://github.com/Jator71/zap2xml.git && cd zap2xml
+git clone https://github.com/Jator71/mXML.git && cd zap2xml
 docker compose up -d --build
 ```
 

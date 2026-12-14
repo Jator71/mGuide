@@ -1,8 +1,8 @@
 /** mXML release version. Bump this for every release; the admin page shows it and compares it with GitHub. */
 export const MXML_VERSION = "0.1.3";
 
-export const repoUrl = "https://github.com/Jator71/zap2xml";
-const repoPath = "Jator71/zap2xml";
+export const repoUrl = "https://github.com/Jator71/mXML";
+const repoPath = "Jator71/mXML";
 
 /** Compare two dotted versions ("v0.1.3", "0.1.10"). Returns >0 when a is newer than b. */
 export function compareVersions(a: string, b: string): number {
