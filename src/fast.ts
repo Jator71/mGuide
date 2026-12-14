@@ -341,6 +341,15 @@ export function parseWurlSchedule(data: WurlSchedule): GuideProgramme[] {
     return out;
 }
 
+/** Loose name key: "Craftsy TV", "CraftsyTV" and "Craftsy" all match. */
+export function nameKey(name: string): string {
+    return name
+        .toLowerCase()
+        .replace(/&/g, "and")
+        .replace(/[^a-z0-9]+/g, "")
+        .replace(/(tv|channel)$/, "");
+}
+
 async function fetchStirrChannels(): Promise<FastChannel[]> {
     // The bulk guide only covers some channels; the live list has them all.
     const [list, epg] = await Promise.allSettled([
@@ -360,7 +369,7 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
     }
 
     const bulkById = new Map(bulk.map((c) => [c.id, c]));
-    const bulkByName = new Map(bulk.map((c) => [c.name.trim().toLowerCase(), c]));
+    const bulkByName = new Map(bulk.map((c) => [nameKey(c.name), c]));
     const seen = new Set<string>();
     const channels: FastChannel[] = [];
     for (const row of parseStirrCatalog(JSON.parse(decodeBody(list.value)))) {
@@ -370,7 +379,7 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
         const fromBulk =
             bulkById.get(id) ??
             (row.epg_channel_id != null ? bulkById.get(String(row.epg_channel_id).trim()) : undefined) ??
-            bulkByName.get((row.title ?? "").trim().toLowerCase());
+            bulkByName.get(nameKey(row.title ?? ""));
         channels.push({
             id,
             name: (row.title ?? "").trim() || fromBulk?.name || `Stirr ${id}`,
@@ -381,8 +390,8 @@ async function fetchStirrChannels(): Promise<FastChannel[]> {
         });
     }
     // Keep bulk-guide channels the live list did not mention.
-    const used = new Set(channels.map((c) => c.name.trim().toLowerCase()));
-    for (const c of bulk) if (!seen.has(c.id) && !used.has(c.name.trim().toLowerCase())) channels.push(c);
+    const used = new Set(channels.map((c) => nameKey(c.name)));
+    for (const c of bulk) if (!seen.has(c.id) && !used.has(nameKey(c.name))) channels.push(c);
     return channels;
 }
 

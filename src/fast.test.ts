@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import {
     getFastListings,
     lgScheduleToChannels,
+    nameKey,
     parseChannelSchedule,
     parseWurlSchedule,
     selectFastChannels,
@@ -199,5 +200,13 @@ describe("parseChannelSchedule", () => {
         expect(parseChannelSchedule(xml, { id: "9001", name: "Wine Watches & Whiskey" }).map((p) => p.title)).toEqual([
             "Pour",
         ]);
+    });
+});
+
+describe("nameKey", () => {
+    it("treats spacing, punctuation and a trailing TV as the same name", () => {
+        expect(nameKey("Craftsy TV")).toBe(nameKey("Craftsy"));
+        expect(nameKey("CraftsyTV")).toBe(nameKey("Craftsy"));
+        expect(nameKey("Wine Watches & Whiskey")).toBe(nameKey("Wine, Watches and Whiskey"));
     });
 });
