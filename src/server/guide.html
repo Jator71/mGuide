@@ -20,7 +20,7 @@
                 --new: #15803d;
             }
             @media (prefers-color-scheme: dark) {
-                :root {
+                :root:not([data-theme="light"]) {
                     --bg: #111318;
                     --card: #1a1d24;
                     --text: #e6e8ec;
@@ -33,6 +33,57 @@
                     --live: #f87171;
                     --new: #4ade80;
                 }
+            }
+            :root[data-theme="dark"] {
+                --bg: #111318;
+                --card: #1a1d24;
+                --text: #e6e8ec;
+                --muted: #9aa1ad;
+                --line: #2c313b;
+                --accent: #4c8dff;
+                --prog: #222733;
+                --prog-hover: #2c3444;
+                --now: #f87171;
+                --live: #f87171;
+                --new: #4ade80;
+            }
+            a {
+                color: var(--accent);
+            }
+            :root.dark {
+                color-scheme: dark;
+            }
+            .theme-switch {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-size: 12px;
+                color: var(--muted);
+                cursor: pointer;
+                user-select: none;
+                background: none;
+                border: 0;
+                padding: 0;
+            }
+            .theme-switch .track {
+                width: 30px;
+                height: 16px;
+                border-radius: 8px;
+                background: var(--line);
+                position: relative;
+            }
+            .theme-switch .knob {
+                position: absolute;
+                top: 2px;
+                left: 2px;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                background: var(--text);
+                transition: left 0.15s;
+            }
+            :root.dark .theme-switch .knob {
+                left: 16px;
             }
             * {
                 box-sizing: border-box;
@@ -269,6 +320,15 @@
                 text-align: center;
             }
         </style>
+        <script>
+            // Light/dark: remembered in this browser; otherwise follows the system setting.
+            (() => {
+                const saved = localStorage.getItem("mxml-theme");
+                if (saved) document.documentElement.dataset.theme = saved;
+                const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+                document.documentElement.classList.toggle("dark", dark);
+            })();
+        </script>
     </head>
     <body>
         <header>
@@ -289,6 +349,9 @@
             <span class="spacer"></span>
             <span id="info" class="muted"></span>
             <a href="/">Admin</a>
+            <button id="themeSwitch" class="theme-switch" type="button" title="Black or white background">
+                ☀<span class="track"><span class="knob"></span></span>☾
+            </button>
         </header>
         <div id="wrap">
             <div id="msg" class="muted">Loading guide…</div>
@@ -516,6 +579,13 @@
             }, 60e3);
             loadFiles().catch((err) => {
                 $("#msg").textContent = "Could not load the guide: " + err.message;
+            });
+            document.getElementById("themeSwitch").addEventListener("click", () => {
+                const root = document.documentElement;
+                const next = root.classList.contains("dark") ? "light" : "dark";
+                root.dataset.theme = next;
+                root.classList.toggle("dark", next === "dark");
+                localStorage.setItem("mxml-theme", next);
             });
         </script>
     </body>
