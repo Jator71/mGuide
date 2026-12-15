@@ -213,7 +213,7 @@ export interface ExtraSourceData {
  */
 export async function loadExtraSources(
     shells: Shell[],
-    options: { days: number; maxAgeHours: number; force?: boolean; now?: number },
+    options: { days: number; maxAgeHours: number; force?: boolean; now?: number; cacheOnly?: boolean },
 ): Promise<Map<string, ExtraSourceData>> {
     const now = options.now ?? Date.now();
     const wanted = new Map<string, string[]>();
@@ -232,6 +232,14 @@ export async function loadExtraSources(
         const cache = readSourceCache(cacheKey);
         const fresh = cache && !options.force && now - Date.parse(cache.fetchedAt) < options.maxAgeHours * 3600_000;
         const isUrl = key.startsWith("url:");
+        if ((fresh || (cache && options.cacheOnly)) && isUrl) {
+            out.set(key, { data: cache!.data, cached: true });
+            continue;
+        }
+        if (options.cacheOnly && isUrl) {
+            out.set(key, { error: "no saved copy yet (use Build guide now)" });
+            continue;
+        }
         if (fresh && isUrl) {
             out.set(key, { data: cache.data, cached: true });
             continue;
