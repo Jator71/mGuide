@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compareVersions, MXML_VERSION, versionFromSource } from "./version.js";
 
 describe("mXML version", () => {
-    it("is v0.1.9", () => expect(MXML_VERSION).toBe("0.1.9"));
+    it("is v0.1.10", () => expect(MXML_VERSION).toBe("0.1.10"));
     it("compares dotted versions numerically", () => {
         expect(compareVersions("0.1.10", "0.1.3")).toBeGreaterThan(0);
         expect(compareVersions("v0.2.0", "0.1.9")).toBeGreaterThan(0);

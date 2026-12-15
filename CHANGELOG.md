@@ -1,5 +1,10 @@
 # Changelog
 
+# mXML v0.1.10 (2026-12-15)
+
+* Shells screen: editable ID per shell (e.g. type a Gracenote station ID like 128066). Read-only while the shell is
+  locked; letters, numbers, "_", "-" and "." only; must be unique. Leave it empty on a new shell to set it automatically.
+
 # mXML v0.1.9 (2026-12-15)
 
 * Shells screen: fixed sources disappearing on save. After picking a lineup, the channel box showed a channel
