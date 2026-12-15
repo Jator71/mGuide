@@ -1,0 +1,50 @@
+# XML shells: one guide channel built from one or more sources.
+# Copy this to ./data/shells.yml (the /data volume) and run a build.
+#
+# Each shell becomes one <channel> in guide.xml (and in shells.xml on its own).
+# The channels a shell takes from your lineups are left out of guide.xml, so you
+# don't get the same channel twice.
+#
+# id       Leave it out: mXML fills it in on the first build (Gracenote station ID
+#          if known, else the name, e.g. bbc_adventure) and never changes it, so
+#          Plex/Jellyfin/Channels/Dispatcharr mappings keep working.
+# gracenote  Optional Gracenote station ID; used for the id when it is first set.
+# mode     whole (default): use the single best source.
+#          blended: best source, plus programmes from the others that fit in its gaps.
+# locked   true once you've checked the shell; the admin page won't change it.
+# number / icon   Optional; otherwise taken from the best source.
+#
+# Sources (any number, any mix):
+#   lineup: <lineup name or id from the admin page>   channel must be ticked there
+#   url:    <any XMLTV .xml or .xml.gz URL>
+#   file:   <XMLTV file in the container, e.g. /data/xmltv/mine.xml>
+#   channel: channel ID, call sign, number or name in that source
+#   offset:  minutes to shift that source's times (e.g. -60 if it runs an hour late)
+#
+# Best source = most hours of real programmes from now forward. Sources within an
+# hour of each other are equal, and the one with richer details wins (descriptions,
+# episode titles and numbers, season, artwork, categories, rating, air date).
+# If a source fails to download, its last good copy is used; if it has none, the
+# other sources are used.
+
+shells:
+  - name: BBC Adventure
+    mode: whole
+    sources:
+      - lineup: Pluto TV
+        channel: BBC Adventure
+      - lineup: Samsung TV Plus
+        channel: BBC Adventure
+      - url: https://example.com/epg.xml.gz
+        channel: bbc.adventure
+        offset: 0
+
+  - name: WABC
+    gracenote: "10003"
+    mode: blended
+    locked: true
+    sources:
+      - lineup: Locals
+        channel: WABC
+      - file: /data/xmltv/wabc.xml
+        channel: WABC

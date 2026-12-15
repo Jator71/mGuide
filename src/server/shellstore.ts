@@ -1,0 +1,252 @@
+/**
+ * Shell settings (/data/shells.yml) and the extra XMLTV sources shells can use.
+ *
+ * shells.yml is edited by hand for now. mXML only ever writes one thing back into it: the `id` of a shell that
+ * doesn't have one yet, so the ID stays the same from then on even if the name or Gracenote ID changes later.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isMap, isSeq, parseDocument } from "yaml";
+import { decodeBody, fetchBytes, toEvent } from "../fast.js";
+import { findChannel, newShellId, type Shell, type ShellSource } from "../shells.js";
+import type { Channel, GridApiResponse } from "../tvlistings.js";
+import { parseGuide } from "../xmltvparse.js";
+import { dataDir, writeAtomic } from "./store.js";
+
+export const shellsFile = process.env["SHELLS_FILE"] || join(dataDir, "shells.yml");
+const sourceCacheDir = () => join(dataDir, "cache", "shells");
+
+interface RawShell {
+    id?: unknown;
+    name?: unknown;
+    gracenote?: unknown;
+    mode?: unknown;
+    locked?: unknown;
+    number?: unknown;
+    icon?: unknown;
+    sources?: unknown;
+}
+
+const str = (v: unknown) => (v === undefined || v === null ? "" : String(v).trim());
+
+function cleanSource(raw: unknown): ShellSource | undefined {
+    if (!raw || typeof raw !== "object") return undefined;
+    const r = raw as Record<string, unknown>;
+    const channel = str(r["channel"]);
+    const offset = Number(r["offset"] ?? 0);
+    const source: ShellSource = { channel };
+    if (str(r["lineup"])) source.lineup = str(r["lineup"]);
+    else if (str(r["url"])) source.url = str(r["url"]);
+    else if (str(r["file"])) source.file = str(r["file"]);
+    else return undefined;
+    if (!channel) return undefined;
+    if (Number.isFinite(offset) && offset !== 0) source.offset = Math.round(offset);
+    return source;
+}
+
+export interface LoadedShells {
+    shells: Shell[];
+    /** Shells (by position in the file) that have no id yet. */
+    missingIds: number[];
+    warnings: string[];
+}
+
+/** Parses shells.yml text. Shells without an id get a provisional one; see `assignShellIds`. */
+export function parseShells(text: string): LoadedShells {
+    const doc = parseDocument(text);
+    const json = (doc.toJS() ?? {}) as { shells?: RawShell[] };
+    const shells: Shell[] = [];
+    const missingIds: number[] = [];
+    const warnings: string[] = [];
+    (Array.isArray(json.shells) ? json.shells : []).forEach((raw, index) => {
+        const name = str(raw?.name);
+        const sources = (Array.isArray(raw?.sources) ? raw.sources : []).map(cleanSource);
+        if (!name) {
+            warnings.push(`shell ${index + 1} has no name, so it was skipped`);
+            return;
+        }
+        if (sources.some((s) => !s)) warnings.push(`${name}: a source is missing lineup/url/file or channel`);
+        const valid = sources.filter((s): s is ShellSource => Boolean(s));
+        if (valid.length === 0) {
+            warnings.push(`${name} has no usable sources, so it was skipped`);
+            return;
+        }
+        const shell: Shell = {
+            id: str(raw.id),
+            name,
+            mode: str(raw.mode).toLowerCase() === "blended" ? "blended" : "whole",
+            locked: raw.locked === true || str(raw.locked).toLowerCase() === "true",
+            sources: valid,
+        };
+        if (str(raw.gracenote)) shell.gracenote = str(raw.gracenote);
+        if (str(raw.number)) shell.number = str(raw.number);
+        if (str(raw.icon)) shell.icon = str(raw.icon);
+        if (!shell.id) missingIds.push(shells.length);
+        shells.push(shell);
+    });
+    return { shells, missingIds, warnings };
+}
+
+export function loadShells(): LoadedShells {
+    if (!existsSync(shellsFile)) return { shells: [], missingIds: [], warnings: [] };
+    try {
+        return parseShells(readFileSync(shellsFile, "utf-8"));
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { shells: [], missingIds: [], warnings: [`could not read ${shellsFile}: ${message}`] };
+    }
+}
+
+/**
+ * Gives every shell without an id its permanent one: the Gracenote station ID (set on the shell, or the
+ * station ID of its first source in a Gracenote lineup), else the name slug. Clashes get _2, _3, ...
+ * `gracenoteIdOf` returns the station ID a source maps to, if any.
+ */
+export function assignShellIds(
+    loaded: LoadedShells,
+    gracenoteIdOf: (source: ShellSource) => string | undefined,
+): Array<{ name: string; id: string }> {
+    const taken = new Set(loaded.shells.filter((s) => s.id).map((s) => s.id));
+    const assigned: Array<{ name: string; id: string }> = [];
+    for (const index of loaded.missingIds) {
+        const shell = loaded.shells[index]!;
+        const gracenote = shell.gracenote || shell.sources.map(gracenoteIdOf).find(Boolean);
+        const base = newShellId({ name: shell.name, gracenote });
+        let id = base;
+        for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+        taken.add(id);
+        shell.id = id;
+        assigned.push({ name: shell.name, id });
+    }
+    loaded.missingIds = [];
+    return assigned;
+}
+
+/** Writes newly assigned ids into shells.yml text, keeping the rest of the file (comments too). */
+export function writeShellIds(text: string, ids: Array<{ name: string; id: string }>): string {
+    const doc = parseDocument(text);
+    const list = doc.get("shells");
+    if (!isSeq(list)) return text;
+    for (const item of list.items) {
+        if (!isMap(item) || str(item.get("id"))) continue;
+        const hit = ids.find((i) => i.name === str(item.get("name")));
+        if (!hit) continue;
+        // Put the id first so it's easy to spot.
+        item.items.unshift(doc.createPair("id", hit.id));
+        ids.splice(ids.indexOf(hit), 1);
+    }
+    return doc.toString();
+}
+
+export function saveShellIds(ids: Array<{ name: string; id: string }>): void {
+    if (ids.length === 0 || !existsSync(shellsFile)) return;
+    try {
+        writeAtomic(shellsFile, writeShellIds(readFileSync(shellsFile, "utf-8"), [...ids]));
+    } catch (error) {
+        console.warn(`Could not save shell IDs into ${shellsFile}:`, error);
+    }
+}
+
+// ---------- extra XMLTV sources (url / file) ----------
+
+interface SourceCache {
+    fetchedAt: string;
+    data: GridApiResponse;
+}
+
+const cachePath = (key: string) =>
+    join(sourceCacheDir(), `${createHash("sha1").update(key).digest("hex").slice(0, 16)}.json`);
+
+function readSourceCache(key: string): SourceCache | undefined {
+    try {
+        return JSON.parse(readFileSync(cachePath(key), "utf-8")) as SourceCache;
+    } catch {
+        return undefined;
+    }
+}
+
+function writeSourceCache(key: string, data: GridApiResponse, at: number): void {
+    mkdirSync(sourceCacheDir(), { recursive: true });
+    writeAtomic(cachePath(key), JSON.stringify({ fetchedAt: new Date(at).toISOString(), data }));
+}
+
+/** Turns an XMLTV document into channels, keeping only `wanted` channels within the time window. */
+export function xmltvToGrid(xml: string, wanted: string[], from: number, to: number): GridApiResponse {
+    const guide = parseGuide(xml);
+    const all: GridApiResponse = {
+        channels: guide.channels.map(
+            (c): Channel => ({
+                callSign: c.sub || c.name,
+                affiliateName: c.name,
+                affiliateCallSign: null,
+                channelId: c.id,
+                channelNo: c.number || null,
+                events: [],
+                id: c.id,
+                stationGenres: [],
+                stationFilters: [],
+                thumbnail: c.icon || null,
+            }),
+        ),
+    };
+    const keep = new Set(wanted.map((w) => findChannel(all, w)).filter((c): c is Channel => Boolean(c)));
+    return {
+        channels: [...keep].map((c) => ({
+            ...c,
+            events: (guide.programmes.get(c.channelId) ?? [])
+                .filter((p) => p.stop > from && p.start < to)
+                .map((p) => toEvent(p, { name: c.affiliateName ?? c.callSign, number: c.channelNo ?? "" })),
+        })),
+    };
+}
+
+export interface ExtraSourceData {
+    data?: GridApiResponse;
+    error?: string;
+    cached?: boolean;
+}
+
+/**
+ * Downloads (or reads) each extra XMLTV URL/file once per build, keeping only the channels shells use.
+ * A copy is cached; it is reused while fresh (`maxAgeHours`) and whenever the download fails.
+ */
+export async function loadExtraSources(
+    shells: Shell[],
+    options: { days: number; maxAgeHours: number; force?: boolean; now?: number },
+): Promise<Map<string, ExtraSourceData>> {
+    const now = options.now ?? Date.now();
+    const wanted = new Map<string, string[]>();
+    for (const shell of shells) {
+        for (const s of shell.sources) {
+            const key = s.url ? `url:${s.url}` : s.file ? `file:${s.file}` : "";
+            if (!key) continue;
+            wanted.set(key, [...(wanted.get(key) ?? []), s.channel]);
+        }
+    }
+    const from = now - 3600_000;
+    const to = now + options.days * 24 * 3600_000;
+    const out = new Map<string, ExtraSourceData>();
+    for (const [key, channels] of wanted) {
+        const cacheKey = `${key}|${[...new Set(channels)].sort().join(",")}`;
+        const cache = readSourceCache(cacheKey);
+        const fresh = cache && !options.force && now - Date.parse(cache.fetchedAt) < options.maxAgeHours * 3600_000;
+        const isUrl = key.startsWith("url:");
+        if (fresh && isUrl) {
+            out.set(key, { data: cache.data, cached: true });
+            continue;
+        }
+        const target = key.slice(key.indexOf(":") + 1);
+        try {
+            const bytes = isUrl ? await fetchBytes(target) : new Uint8Array(readFileSync(target));
+            const data = xmltvToGrid(decodeBody(bytes), channels, from, to);
+            writeSourceCache(cacheKey, data, now);
+            out.set(key, { data });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            console.warn(`Shell source ${target} failed: ${message}` + (cache ? " (using its last good copy)" : ""));
+            out.set(key, cache ? { data: cache.data, cached: true, error: message } : { error: message });
+        }
+    }
+    return out;
+}

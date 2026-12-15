@@ -10,13 +10,25 @@ import { filterChannels } from "../channelfilter.js";
 import { getPlexListings } from "../plex.js";
 import { getPlutoListings } from "../pluto.js";
 import { getFastListings, isFastSource } from "../fast.js";
-import { getTVListingsWithLookup, type GridApiResponse } from "../tvlistings.js";
+import { getTVListingsWithLookup, type Channel, type GridApiResponse } from "../tvlistings.js";
 import { mergeListings, type MergeListingInput } from "../merge.js";
 import { buildXmltv } from "../xmltv.js";
+import {
+    applyShells,
+    buildShell,
+    findChannel,
+    isPlaceholder,
+    shiftEvents,
+    type ResolvedSource,
+    type ShellResult,
+} from "../shells.js";
+import { assignShellIds, loadExtraSources, loadShells, saveShellIds } from "./shellstore.js";
 import { toListingConfig } from "./channels.js";
 import { dataDir, outputDir, writeAtomic, type Lineup, type Settings } from "./store.js";
 
 export const mergedName = "guide";
+/** File with only the shell channels, next to the merged guide. */
+export const shellsName = "shells";
 
 export interface LineupResult {
     id: string;
@@ -59,6 +71,8 @@ export interface RunStatus {
     lastMessage?: string;
     results: LineupResult[];
     lineups?: Record<string, LineupState>;
+    /** XML shells built in this run (only when /data/shells.yml defines any). */
+    shells?: ShellResult[];
 }
 
 const statusFile = join(dataDir, "status.json");
@@ -134,21 +148,7 @@ export function guideThrough(data: GridApiResponse | undefined): string | undefi
     return Number.isFinite(max) ? new Date(max).toISOString() : undefined;
 }
 
-const looseName = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-
-/**
- * Filler entries some services add to pad out their schedule: a programme titled with just the channel's name,
- * or one block of 12 hours or more. They stay in the guide but don't count toward how far it reaches.
- */
-export function isPlaceholder(
-    channel: GridApiResponse["channels"][number],
-    event: GridApiResponse["channels"][number]["events"][number],
-): boolean {
-    const title = looseName(event.program?.title);
-    if (!title) return true;
-    if (title === looseName(channel.callSign) || title === looseName(channel.affiliateName)) return true;
-    return Date.parse(event.endTime) - Date.parse(event.startTime) >= 12 * 3600_000;
-}
+export { isPlaceholder };
 
 /**
  * How far ahead the lineup reaches with real programmes: furthest channel, typical (median) channel and
@@ -258,6 +258,7 @@ export async function runGuide(
     const merged: MergeListingInput[] = [];
     const active = activeLineups(settings);
     const nextStates: Record<string, LineupState> = {};
+    const lineupData = new Map<string, GridApiResponse>();
 
     if (active.length === 0) {
         return {
@@ -343,21 +344,36 @@ export async function runGuide(
             });
         }
         nextStates[lineup.id] = state;
-        if (data) merged.push({ label: lineup.name, data });
+        if (data) {
+            merged.push({ label: lineup.name, data });
+            lineupData.set(lineup.id, data);
+        }
     }
 
     const failed = results.filter((r) => r.error).length;
     if (merged.length > 0) {
-        const { data, stats } = mergeListings(merged, "first");
+        const { data: pooled, stats } = mergeListings(merged, "first");
+        const shells = await runShells(settings, lineupData, force, now);
+        const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
+        if (shells) {
+            writeGuide(shellsName, buildXmltv({ channels: shells.channels }, toListingConfig(active[0]!)));
+            stats.channels = data.channels.length;
+            stats.programmes = countProgrammes(data);
+        }
         writeGuide(mergedName, buildXmltv(data, toListingConfig(active[0]!)));
         console.log(`Merged guide: ${stats.channels} channel(s), ${stats.programmes} programme(s)`);
         return {
+            ...(shells ? { shells: shells.results } : {}),
             lastEnd: new Date().toISOString(),
             lastOk: failed === 0,
             lastMessage:
                 `Wrote ${mergedName}.xml with ${stats.channels} channels and ${stats.programmes} programmes` +
                 ` (downloaded ${due.length} of ${active.length} lineups)` +
-                (failed ? `; ${failed} lineup(s) failed` : ""),
+                (failed ? `; ${failed} lineup(s) failed` : "") +
+                (shells
+                    ? `; ${shells.channels.length} of ${shells.results.length} shell(s) built` +
+                      (shells.warnings.length ? ` (${shells.warnings.length} warning(s), see the log)` : "")
+                    : ""),
             results,
             lineups: nextStates,
         };
@@ -370,6 +386,101 @@ export async function runGuide(
         results,
         lineups: nextStates,
     };
+}
+
+/**
+ * Builds the shells in /data/shells.yml from this run's lineup data and their extra XMLTV sources.
+ * Returns undefined when no shells are defined, so builds without shells are unchanged.
+ */
+export async function runShells(
+    settings: Settings,
+    lineupData: Map<string, GridApiResponse>,
+    force: boolean,
+    now: number,
+): Promise<{ channels: Channel[]; replaced: Set<string>; results: ShellResult[]; warnings: string[] } | undefined> {
+    const loaded = loadShells();
+    for (const w of loaded.warnings) console.warn(`shells.yml: ${w}`);
+    if (loaded.shells.length === 0) return undefined;
+
+    const findLineup = (key: string) => {
+        const k = key.trim().toLowerCase();
+        return (
+            settings.lineups.find((l) => l.id.toLowerCase() === k) ??
+            settings.lineups.find((l) => l.name.trim().toLowerCase() === k)
+        );
+    };
+    const assigned = assignShellIds(loaded, (s) => {
+        const lineup = s.lineup ? findLineup(s.lineup) : undefined;
+        if (lineup?.source !== "gracenote") return undefined;
+        const id = findChannel(lineupData.get(lineup.id), s.channel)?.channelId;
+        return id && /^\d+$/.test(id) ? id : undefined;
+    });
+    if (assigned.length > 0) {
+        saveShellIds(assigned);
+        console.log(`New shell IDs saved: ${assigned.map((a) => `${a.name} = ${a.id}`).join(", ")}`);
+    }
+
+    const extra = await loadExtraSources(loaded.shells, {
+        days: settings.days,
+        maxAgeHours: settings.refreshHours,
+        force,
+        now,
+    });
+    const channels: Channel[] = [];
+    const replaced = new Set<string>();
+    const results: ShellResult[] = [];
+    for (const shell of loaded.shells) {
+        const taken: string[] = [];
+        const sources = shell.sources.map((s): ResolvedSource => {
+            let label: string;
+            let channel: Channel | undefined;
+            let error: string | undefined;
+            let cached = false;
+            if (s.lineup) {
+                const lineup = findLineup(s.lineup);
+                label = `${lineup?.name ?? s.lineup} / ${s.channel}`;
+                const data = lineup ? lineupData.get(lineup.id) : undefined;
+                channel = findChannel(data, s.channel);
+                if (!lineup) error = `no lineup called "${s.lineup}"`;
+                else if (!data) error = "that lineup has no guide data (disabled, nothing ticked, or failed)";
+                else if (!channel) error = `"${s.channel}" isn't ticked in that lineup`;
+                if (channel) taken.push(channel.channelId);
+            } else {
+                const key = s.url ? `url:${s.url}` : `file:${s.file}`;
+                const name = (s.url ?? s.file ?? "").split(/[/\\]/).pop() || key;
+                label = `${name} / ${s.channel}`;
+                const got = extra.get(key);
+                channel = findChannel(got?.data, s.channel);
+                cached = Boolean(got?.cached && got.error);
+                if (!got?.data) error = got?.error ?? "not downloaded";
+                else if (!channel) error = `"${s.channel}" isn't in that XMLTV file`;
+            }
+            if (channel && s.offset) channel = { ...channel, events: shiftEvents(channel.events, s.offset) };
+            return { label, channel, ...(error ? { error } : {}), ...(cached ? { cached } : {}) };
+        });
+        const { channel, result } = buildShell(shell, sources, now);
+        results.push(result);
+        if (channel) {
+            channels.push(channel);
+            taken.forEach((id) => replaced.add(id));
+        }
+        const used = result.sources.filter((s) => s.used).map((s) => s.label);
+        console.log(
+            `Shell ${shell.name} (${shell.id}, ${shell.mode}): ` +
+                (channel ? `${result.programmes} programme(s) from ${used.join(" + ")}` : `empty, ${result.error}`) +
+                result.sources
+                    .map(
+                        (s) =>
+                            `\n    ${s.label}: ` +
+                            (s.error && !s.cached
+                                ? s.error
+                                : `${(s.hours ?? 0).toFixed(1)}h ahead, richness ${(s.richness ?? 0).toFixed(1)}` +
+                                  (s.cached ? ` (download failed, used last good copy: ${s.error})` : "")),
+                    )
+                    .join(""),
+        );
+    }
+    return { channels, replaced, results, warnings: loaded.warnings };
 }
 
 export interface OutputFile {
