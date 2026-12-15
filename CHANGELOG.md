@@ -1,5 +1,15 @@
 # Changelog
 
+# mXML v0.1.15 (2026-12-15)
+
+* Suggested shells (XML shells section): a library of ready-made shells built from channels found in more than one
+  lineup (Gracenote ID first, then name match, flagged "Check") and from an imported M3U. Search by name or
+  Gracenote ID and add one with a click; nothing is in the guide until you save it as a shell.
+* M3U import (file or URL, Channels DVR style): channels with a real Gracenote ID (tvc-guide-stationid that isn't
+  just the channel number) fill in empty channel numbers and logos on matching shells; logos on local network
+  addresses are skipped.
+* Shells have an Active switch: inactive shells stay saved but are left out of downloads and the guide.
+
 # mXML v0.1.14 (2026-12-15)
 
 * Guide order: shells first, then the other channels; each group in channel-number order (shells with no number

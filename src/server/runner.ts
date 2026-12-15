@@ -281,6 +281,7 @@ export function lineupNextAt(lineup: Lineup, settings: Settings, state: LineupSt
 export function shellChannelsByLineup(settings: Settings, shells = loadShells().shells): Map<string, string[]> {
     const out = new Map<string, string[]>();
     for (const shell of shells) {
+        if (shell.active === false) continue;
         for (const s of shell.sources) {
             if (!s.lineup || !s.channel) continue;
             const k = s.lineup.trim().toLowerCase();
@@ -551,7 +552,8 @@ export async function runShells(
         );
     }
 
-    const extra = await loadExtraSources(loaded.shells, {
+    const live = loaded.shells.filter((s) => s.active !== false);
+    const extra = await loadExtraSources(live, {
         days: settings.days,
         maxAgeHours: settings.refreshHours,
         force,
@@ -561,7 +563,7 @@ export async function runShells(
     const channels: Channel[] = [];
     const replaced = new Set<string>();
     const results: ShellResult[] = [];
-    for (const shell of loaded.shells) {
+    for (const shell of live) {
         const taken: string[] = [];
         const sources = shell.sources.map((s): ResolvedSource => {
             let label: string;

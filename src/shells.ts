@@ -35,6 +35,8 @@ export interface Shell {
     mode: ShellMode;
     /** Set once the shell has been checked; tools must not change a locked shell. */
     locked: boolean;
+    /** False keeps the shell saved but out of the guide (not downloaded, not built). Default true. */
+    active?: boolean;
     number?: string;
     icon?: string;
     sources: ShellSource[];
