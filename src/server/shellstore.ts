@@ -253,6 +253,11 @@ export async function loadExtraSources(
 
 // ---------- editing from the admin page ----------
 
+/** IDs that are safe in XMLTV and in players' channel mappings. */
+export function validShellId(id: string): boolean {
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id);
+}
+
 /** Plain shells.yml form of a shell, leaving out defaults. */
 function toYamlShell(shell: Shell): Record<string, unknown> {
     const out: Record<string, unknown> = {};
@@ -297,13 +302,26 @@ export function mergeShellEdits(
     const problems = [...parsed.warnings];
     const byId = new Map(saved.filter((s) => s.id).map((s) => [s.id, s]));
     const seen = new Set<string>();
-    const shells = parsed.shells.map((shell) => {
+    // `newId` is an ID typed in the page (e.g. a Gracenote station ID). Only used when the whole list parsed,
+    // so positions line up.
+    const typed = problems.length ? [] : incoming.map((raw) => str((raw as { newId?: unknown })?.newId));
+    const shells = parsed.shells.map((shell, i) => {
         const old = shell.id ? byId.get(shell.id) : undefined;
-        if (!old) return { ...shell, id: "" };
-        seen.add(old.id);
-        return old.locked && shell.locked ? old : shell;
+        if (old) seen.add(old.id);
+        if (old?.locked && shell.locked) return old;
+        const next: Shell = { ...shell, id: old ? old.id : "" };
+        const wanted = typed[i];
+        if (wanted && wanted !== next.id) {
+            if (!validShellId(wanted))
+                problems.push(`${shell.name}: ID "${wanted}" can only use letters, numbers, "_", "-" and "."`);
+            else next.id = wanted;
+        }
+        return next;
     });
     const kept = saved.filter((s) => s.locked && s.id && !seen.has(s.id));
+    const ids = [...shells, ...kept].map((s) => s.id).filter(Boolean);
+    for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i)))
+        problems.push(`ID "${id}" is used by more than one shell`);
     const warnings: string[] = [];
     if (kept.length) warnings.push(`kept locked shell(s): ${kept.map((s) => s.name).join(", ")} (unlock to delete)`);
     return { shells: [...shells, ...kept], warnings, problems };

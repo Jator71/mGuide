@@ -1267,6 +1267,16 @@ docker compose up -d --build</pre
                             : []),
                     );
                     const name = el("input", { value: shell.name || "", disabled: locked, size: 24 });
+                    const idBox = el("input", {
+                        value: shell.newId ?? shell.id ?? "",
+                        disabled: locked,
+                        size: 12,
+                        placeholder: "auto",
+                    });
+                    idBox.addEventListener(
+                        "input",
+                        change((t) => (shell.newId = t.value.trim())),
+                    );
                     name.addEventListener(
                         "input",
                         change((t) => (shell.name = t.value)),
@@ -1333,6 +1343,14 @@ docker compose up -d --build</pre
                                 "div",
                                 { className: "row" },
                                 el("label", {}, "Name ", name),
+                                el(
+                                    "label",
+                                    {
+                                        title: "The channel ID in the guide. Type a Gracenote station ID (e.g. 128066) to use it. Leave empty to set it on the next build.",
+                                    },
+                                    "ID ",
+                                    idBox,
+                                ),
                                 el("label", {}, "Mode ", mode),
                                 el("label", {}, "Number ", number),
                                 el("label", {}, "Logo URL ", icon),
@@ -1566,6 +1584,8 @@ docker compose up -d --build</pre
                 for (const shell of shellUi.list) {
                     const label = shell.name?.trim() || "(unnamed shell)";
                     if (!shell.name?.trim()) problems.push("a shell has no name");
+                    if (shell.newId && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(shell.newId))
+                        problems.push(`${label}: the ID can only use letters, numbers, "_", "-" and "."`);
                     if (!shell.sources?.length) problems.push(`${label} has no sources`);
                     (shell.sources || []).forEach((x, i) => {
                         const kind = sourceKind(x);

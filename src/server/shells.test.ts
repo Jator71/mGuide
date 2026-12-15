@@ -127,6 +127,26 @@ describe("editing shells from the admin page", () => {
         expect(problems).toEqual(["BBC Food: a source is missing lineup/url/file or channel"]);
     });
 
+    it("uses an ID typed in the page, unless the shell is locked, and rejects bad or duplicate IDs", () => {
+        const src = [{ lineup: "Plex", channel: "Love Nature" }];
+        const ok = shellstore.mergeShellEdits(saved, [
+            { id: "blend_test", newId: "128066", name: "Love Nature", sources: src },
+            { name: "New", newId: "999", sources: src },
+        ]);
+        expect(ok.problems).toEqual([]);
+        expect(ok.shells.map((s) => s.id)).toEqual(["128066", "999", "50747"]);
+        const locked = shellstore.mergeShellEdits(saved, [
+            { id: "50747", newId: "1", name: "Food", locked: true, sources: [{ lineup: "Philo", channel: "FOODHD" }] },
+        ]);
+        expect(locked.shells[0]!.id).toBe("50747");
+        expect(shellstore.mergeShellEdits(saved, [{ name: "A", newId: "bad id!", sources: src }]).problems[0]).toMatch(
+            /letters, numbers/,
+        );
+        expect(shellstore.mergeShellEdits(saved, [{ name: "A", newId: "50747", sources: src }]).problems[0]).toMatch(
+            /more than one/,
+        );
+    });
+
     it("downloads channels shells use even when they aren't ticked", () => {
         const s = store.cleanSettings({
             lineups: [
