@@ -16,6 +16,7 @@ import { buildXmltv } from "../xmltv.js";
 import {
     applyShells,
     buildShell,
+    fillGaps,
     findChannel,
     isPlaceholder,
     shiftEvents,
@@ -137,6 +138,34 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
 
 const countProgrammes = (data: GridApiResponse) => data.channels.reduce((n, c) => n + c.events.length, 0);
 
+/**
+ * Fills gaps in a fresh download from the previous one, per channel: cached programmes that haven't ended and
+ * don't overlap anything fresh are added. Keeps a channel's guide when some of its requests failed (Plex 429s).
+ * Changes `fresh` in place and reports what it added.
+ */
+export function fillFromCache(
+    fresh: GridApiResponse,
+    cached: GridApiResponse,
+    now: number,
+): { channels: number; programmes: number } {
+    const old = new Map(cached.channels.map((c) => [c.channelId, c]));
+    let channels = 0;
+    let programmes = 0;
+    for (const channel of fresh.channels) {
+        const prev = old.get(channel.channelId);
+        if (!prev) continue;
+        const live = prev.events.filter((e) => Date.parse(e.endTime) > now);
+        const added = fillGaps(channel.events, live);
+        if (added.length === 0) continue;
+        channel.events = [...channel.events, ...added].sort(
+            (a, b) => Date.parse(a.startTime) - Date.parse(b.startTime),
+        );
+        channels++;
+        programmes += added.length;
+    }
+    return { channels, programmes };
+}
+
 /** ISO time of the latest programme end, or undefined. */
 export function guideThrough(data: GridApiResponse | undefined): string | undefined {
     let max = -Infinity;
@@ -150,6 +179,25 @@ export function guideThrough(data: GridApiResponse | undefined): string | undefi
 }
 
 export { isPlaceholder };
+
+const numberParts = (no: string | null | undefined) =>
+    (no ?? "")
+        .split(/[^\d]+/)
+        .filter(Boolean)
+        .map((n) => parseInt(n, 10));
+
+/** Channel number order ("2.1" before "10"), channels without a number last, then by name. */
+export function byNumberThenName(a: Channel, b: Channel): number {
+    const pa = numberParts(a.channelNo);
+    const pb = numberParts(b.channelNo);
+    if (pa.length && !pb.length) return -1;
+    if (!pa.length && pb.length) return 1;
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+        if (d) return d;
+    }
+    return a.callSign.localeCompare(b.callSign, undefined, { sensitivity: "base", numeric: true });
+}
 
 /**
  * How far ahead the lineup reaches with real programmes: furthest channel, typical (median) channel and
@@ -333,6 +381,14 @@ export async function runGuide(
             state.attemptedAt = new Date(now).toISOString();
             try {
                 data = await fetchLineup(lineup, settings);
+                if (cached) {
+                    const kept = fillFromCache(data, cached, now);
+                    if (kept.programmes)
+                        console.warn(
+                            `${lineup.name}: kept ${kept.programmes} programme(s) from the last download for ` +
+                                `${kept.channels} channel(s) where this download had gaps (e.g. rate-limited requests)`,
+                        );
+                }
                 writeCache(lineup.id, data);
                 Object.assign(state, {
                     ok: true,
@@ -402,10 +458,9 @@ export async function runGuide(
         const { data: pooled, stats } = mergeListings(merged, "first");
         const shells = await runShells(settings, lineupData, force, now, cacheOnly);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
-        // Shells come first in the guide, A to Z.
-        const firstChannels = shells
-            ? [...shells.channels].sort((a, b) => a.callSign.localeCompare(b.callSign)).map((c) => c.channelId)
-            : undefined;
+        // Shells come first in the guide, in channel-number order (no number: after them, A to Z); the rest follow
+        // in their usual number order.
+        const firstChannels = shells ? [...shells.channels].sort(byNumberThenName).map((c) => c.channelId) : undefined;
         if (shells) {
             writeGuide(
                 shellsName,

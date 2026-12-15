@@ -192,6 +192,27 @@
                 font-size: 15px;
                 margin: 0 0 12px;
             }
+            .card.fold > h2 {
+                cursor: pointer;
+                user-select: none;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .card.fold > h2::before {
+                content: "▾";
+                color: var(--muted);
+                font-size: 12px;
+            }
+            .card.fold.folded > h2 {
+                margin: 0;
+            }
+            .card.fold.folded > h2::before {
+                content: "▸";
+            }
+            .card.fold.folded > :not(h2) {
+                display: none;
+            }
             .row {
                 display: flex;
                 flex-wrap: wrap;
@@ -507,8 +528,8 @@ docker compose up -d --build</pre
                 </details>
             </section>
 
-            <section class="card">
-                <h2>Lineups</h2>
+            <section class="card fold" data-fold="lineups">
+                <h2>Lineups <span class="pill fold-count" id="lineupsCount"></span></h2>
                 <div class="muted">
                     Open a lineup to tick the channels that go into the guide. Lineups with no ticked channels are
                     skipped.
@@ -516,8 +537,8 @@ docker compose up -d --build</pre
                 <div id="lineups"></div>
             </section>
 
-            <section class="card">
-                <h2>XML shells</h2>
+            <section class="card fold" data-fold="shells">
+                <h2>XML shells <span class="pill fold-count" id="shellsCount"></span></h2>
                 <div class="muted">
                     A shell is one guide channel fed by several sources: channels ticked in your lineups, or any XMLTV
                     URL or file. Each build uses the source with the most hours ahead (richer details break ties within
@@ -789,6 +810,10 @@ docker compose up -d --build</pre
                         state.lineups.find((l) => l.id === lineup.id),
                     );
                 }
+                const on = state.settings.lineups.filter((l) => l.enabled).length;
+                $("#lineupsCount").textContent =
+                    `${state.settings.lineups.length} lineup${state.settings.lineups.length === 1 ? "" : "s"}` +
+                    (on < state.settings.lineups.length ? `, ${on} on` : "");
                 if (!state.settings.lineups.length)
                     container.append(
                         el("p", { className: "muted empty", textContent: "No lineups yet. Add one below." }),
@@ -1310,6 +1335,8 @@ docker compose up -d --build</pre
             }
             function drawShells() {
                 const box = $("#shells");
+                const n = shellUi.list.length;
+                $("#shellsCount").textContent = `${n} shell${n === 1 ? "" : "s"}`;
                 box.replaceChildren();
                 if (!shellUi.list.length)
                     box.append(el("p", { className: "muted", textContent: "No shells yet. Add one below." }));
@@ -1688,6 +1715,15 @@ docker compose up -d --build</pre
                 if (shellUi.dirty) event.preventDefault();
             });
 
+            // Lineups and XML shells fold down to their header row; open/closed is remembered in this browser.
+            for (const section of document.querySelectorAll("section.fold")) {
+                const key = "mxml-fold-" + section.dataset.fold;
+                section.classList.toggle("folded", localStorage.getItem(key) !== "open");
+                $("h2", section).addEventListener("click", () => {
+                    const folded = section.classList.toggle("folded");
+                    localStorage.setItem(key, folded ? "closed" : "open");
+                });
+            }
             refreshState().then(refreshShellScores);
             loadShells();
             setInterval(() => refreshState().then(refreshShellScores), 5000);
