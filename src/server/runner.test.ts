@@ -151,3 +151,18 @@ describe("fillFromCache", () => {
         ).toEqual(["New", "Day 2"]);
     });
 });
+
+describe("byNumberThenName", () => {
+    it("orders by channel number, numberless channels last by name", async () => {
+        const { byNumberThenName } = await import("./runner.js");
+        const ch = (callSign: string, channelNo: string | null) => ({ callSign, channelNo }) as never;
+        const list = [ch("Zed", null), ch("Ten", "10"), ch("Two", "2.1"), ch("Alpha", null), ch("Two B", "2.2")];
+        expect([...list].sort(byNumberThenName).map((c: { callSign: string }) => c.callSign)).toEqual([
+            "Two",
+            "Two B",
+            "Ten",
+            "Alpha",
+            "Zed",
+        ]);
+    });
+});

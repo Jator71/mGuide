@@ -180,6 +180,25 @@ export function guideThrough(data: GridApiResponse | undefined): string | undefi
 
 export { isPlaceholder };
 
+const numberParts = (no: string | null | undefined) =>
+    (no ?? "")
+        .split(/[^\d]+/)
+        .filter(Boolean)
+        .map((n) => parseInt(n, 10));
+
+/** Channel number order ("2.1" before "10"), channels without a number last, then by name. */
+export function byNumberThenName(a: Channel, b: Channel): number {
+    const pa = numberParts(a.channelNo);
+    const pb = numberParts(b.channelNo);
+    if (pa.length && !pb.length) return -1;
+    if (!pa.length && pb.length) return 1;
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+        if (d) return d;
+    }
+    return a.callSign.localeCompare(b.callSign, undefined, { sensitivity: "base", numeric: true });
+}
+
 /**
  * How far ahead the lineup reaches with real programmes: furthest channel, typical (median) channel and
  * shortest channel, plus how far placeholder entries carry it.
@@ -439,10 +458,9 @@ export async function runGuide(
         const { data: pooled, stats } = mergeListings(merged, "first");
         const shells = await runShells(settings, lineupData, force, now, cacheOnly);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
-        // Shells come first in the guide, A to Z.
-        const firstChannels = shells
-            ? [...shells.channels].sort((a, b) => a.callSign.localeCompare(b.callSign)).map((c) => c.channelId)
-            : undefined;
+        // Shells come first in the guide, in channel-number order (no number: after them, A to Z); the rest follow
+        // in their usual number order.
+        const firstChannels = shells ? [...shells.channels].sort(byNumberThenName).map((c) => c.channelId) : undefined;
         if (shells) {
             writeGuide(
                 shellsName,
