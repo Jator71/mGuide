@@ -287,6 +287,8 @@ export async function runGuide(
     const active = activeLineups(settings);
     const nextStates: Record<string, LineupState> = {};
     const lineupData = new Map<string, GridApiResponse>();
+    /** Per-lineup files to write once shells are known (channels a shell uses are left out of them). */
+    const lineupFiles: Array<{ lineup: Lineup; file: string; data: GridApiResponse }> = [];
 
     if (active.length === 0) {
         return {
@@ -316,7 +318,6 @@ export async function runGuide(
             state.attemptedAt = new Date(now).toISOString();
             try {
                 data = await fetchLineup(lineup, settings);
-                writeGuide(file, buildXmltv(data, toListingConfig(lineup)));
                 writeCache(lineup.id, data);
                 Object.assign(state, {
                     ok: true,
@@ -377,6 +378,7 @@ export async function runGuide(
         if (data) {
             merged.push({ label: lineup.name, data });
             lineupData.set(lineup.id, data);
+            lineupFiles.push({ lineup, file, data });
         }
     }
 
@@ -385,12 +387,23 @@ export async function runGuide(
         const { data: pooled, stats } = mergeListings(merged, "first");
         const shells = await runShells(settings, lineupData, force, now);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
+        // Shells come first in the guide, A to Z.
+        const firstChannels = shells
+            ? [...shells.channels].sort((a, b) => a.callSign.localeCompare(b.callSign)).map((c) => c.channelId)
+            : undefined;
         if (shells) {
-            writeGuide(shellsName, buildXmltv({ channels: shells.channels }, toListingConfig(active[0]!)));
+            writeGuide(
+                shellsName,
+                buildXmltv({ channels: shells.channels }, { ...toListingConfig(active[0]!), firstChannels }),
+            );
             stats.channels = data.channels.length;
             stats.programmes = countProgrammes(data);
         }
-        writeGuide(mergedName, buildXmltv(data, toListingConfig(active[0]!)));
+        for (const { lineup, file, data: own } of lineupFiles) {
+            const kept = shells ? { channels: own.channels.filter((c) => !shells.replaced.has(c.channelId)) } : own;
+            writeGuide(file, buildXmltv(kept, toListingConfig(lineup)));
+        }
+        writeGuide(mergedName, buildXmltv(data, { ...toListingConfig(active[0]!), firstChannels }));
         console.log(`Merged guide: ${stats.channels} channel(s), ${stats.programmes} programme(s)`);
         return {
             ...(shells ? { shells: shells.results } : {}),

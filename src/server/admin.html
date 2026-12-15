@@ -20,7 +20,7 @@
                 --row: #f1f4f9;
             }
             @media (prefers-color-scheme: dark) {
-                :root {
+                :root:not([data-theme="light"]) {
                     --bg: #111318;
                     --card: #1a1d24;
                     --text: #e6e8ec;
@@ -33,6 +33,57 @@
                     --warn: #facc15;
                     --row: #20242c;
                 }
+            }
+            :root[data-theme="dark"] {
+                --bg: #111318;
+                --card: #1a1d24;
+                --text: #e6e8ec;
+                --muted: #9aa1ad;
+                --line: #2c313b;
+                --accent: #4c8dff;
+                --accent-text: #fff;
+                --ok: #4ade80;
+                --bad: #f87171;
+                --warn: #facc15;
+                --row: #20242c;
+            }
+            a {
+                color: var(--accent);
+            }
+            :root.dark {
+                color-scheme: dark;
+            }
+            .theme-switch {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-size: 12px;
+                color: var(--muted);
+                cursor: pointer;
+                user-select: none;
+                background: none;
+                border: 0;
+                padding: 0;
+            }
+            .theme-switch .track {
+                width: 30px;
+                height: 16px;
+                border-radius: 8px;
+                background: var(--line);
+                position: relative;
+            }
+            .theme-switch .knob {
+                position: absolute;
+                top: 2px;
+                left: 2px;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                background: var(--text);
+                transition: left 0.15s;
+            }
+            :root.dark .theme-switch .knob {
+                left: 16px;
             }
             * {
                 box-sizing: border-box;
@@ -311,6 +362,15 @@
                 font-size: 12px;
             }
         </style>
+        <script>
+            // Light/dark: remembered in this browser; otherwise follows the system setting.
+            (() => {
+                const saved = localStorage.getItem("mxml-theme");
+                if (saved) document.documentElement.dataset.theme = saved;
+                const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+                document.documentElement.classList.toggle("dark", dark);
+            })();
+        </script>
     </head>
     <body>
         <header>
@@ -337,6 +397,9 @@ docker compose up -d --build</pre
             </div>
             <span id="runPill" class="pill">loading…</span>
             <a href="/guide" style="margin-left: auto; color: var(--accent); font-weight: 600">View TV guide →</a>
+            <button id="themeSwitch" class="theme-switch" type="button" title="Black or white background">
+                ☀<span class="track"><span class="knob"></span></span>☾
+            </button>
         </header>
         <main>
             <section class="card">
@@ -870,6 +933,8 @@ docker compose up -d --build</pre
                 });
                 $(".rename", root).addEventListener("change", async (e) => {
                     renderState(await api(`lineups/${current.id}`, { method: "PUT", body: { name: e.target.value } }));
+                    // Shells follow the new name; show it unless the shell editor has unsaved changes.
+                    if (!shellUi.dirty) loadShells();
                 });
                 $(".remove", root).addEventListener("click", async () => {
                     if (!confirm(`Delete the lineup "${current.name}"?`)) return;
@@ -1549,7 +1614,11 @@ docker compose up -d --build</pre
             }
             function setShellData(data) {
                 shellUi.data = data;
-                shellUi.list = structuredClone(data.shells);
+                // A to Z by name (a new shell stays at the bottom until it is saved).
+                shellUi.list = structuredClone(data.shells).sort((a, b) =>
+                    a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }),
+                );
+                shellUi.open = new Set();
                 shellsDirty(false);
                 drawShells();
                 if (data.warnings?.length) shellsStatus(data.warnings.join("; "), "warn");
@@ -1612,6 +1681,13 @@ docker compose up -d --build</pre
             refreshState().then(refreshShellScores);
             loadShells();
             setInterval(() => refreshState().then(refreshShellScores), 5000);
+            $("#themeSwitch").addEventListener("click", () => {
+                const root = document.documentElement;
+                const next = root.classList.contains("dark") ? "light" : "dark";
+                root.dataset.theme = next;
+                root.classList.toggle("dark", next === "dark");
+                localStorage.setItem("mxml-theme", next);
+            });
         </script>
     </body>
 </html>

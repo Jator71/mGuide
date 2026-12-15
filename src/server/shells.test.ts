@@ -172,6 +172,15 @@ describe("editing shells from the admin page", () => {
         ]);
     });
 
+    it("follows a lineup rename, keeping comments", () => {
+        const text =
+            "shells:\n  - name: A # keep\n    sources:\n      - lineup: Old Name\n        channel: x\n      - url: u\n        channel: y\n";
+        const out = shellstore.renameLineupInShells(text, "old name", "New Name");
+        expect(out.changed).toBe(1);
+        expect(out.text).toContain("lineup: New Name");
+        expect(out.text).toContain("# keep");
+    });
+
     it("writes a file that reads back the same", () => {
         const text = shellstore.serializeShells(saved);
         expect(shellstore.parseShells(text).shells).toEqual(saved);
@@ -238,6 +247,11 @@ describe("runGuide with shells", () => {
         expect(xml).not.toContain('<channel id="xmltv-bbc">');
         expect(xml).toContain("Extra 1"); // offset -60 moved "Extra 1" to start now
         expect(readFileSync(join(dir, "output", "shells.xml"), "utf-8")).toContain("bbc_adventure");
+        // Shells come first in the guide, and the per-lineup file leaves out what a shell took.
+        expect(xml.indexOf('<channel id="bbc_adventure">')).toBeLessThan(xml.indexOf('<channel id="xmltv-other">'));
+        const own = readFileSync(join(dir, "output", "pluto.xml"), "utf-8");
+        expect(own).not.toContain('<channel id="xmltv-bbc">');
+        expect(own).toContain('<channel id="xmltv-other">');
         expect(readFileSync(shellstore.shellsFile, "utf-8")).toContain("id: bbc_adventure");
 
         // The extra source now fails: its last good copy is used.

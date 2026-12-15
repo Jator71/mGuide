@@ -35,7 +35,7 @@ import {
 import { adminPage, faviconSvg, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
 import { MXML_VERSION, updateInfo } from "./version.js";
-import { loadShells, mergeShellEdits, saveShells, shellsFile } from "./shellstore.js";
+import { loadShells, mergeShellEdits, renameLineupInShellsFile, saveShells, shellsFile } from "./shellstore.js";
 
 const port = Number(process.env["PORT"] || 7171);
 const adminUser = process.env["ADMIN_USER"] || "admin";
@@ -333,6 +333,11 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
                 selected: input.selected ?? lineup.selected,
             });
             persist({ ...settings, lineups: settings.lineups.map((l) => (l.id === lineup.id ? changed : l)) });
+            if (changed.name !== lineup.name) {
+                const moved = renameLineupInShellsFile(lineup.name, changed.name);
+                if (moved)
+                    console.log(`Renamed lineup "${lineup.name}" to "${changed.name}" in ${moved} shell source(s)`);
+            }
             return json(publicState());
         }
         if (!parts[2] && method === "DELETE") {

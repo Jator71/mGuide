@@ -1,5 +1,13 @@
 # Changelog
 
+# mXML v0.1.11 (2026-12-15)
+
+* Channels a shell uses are left out of the per-lineup XML files too (not just guide.xml).
+* Shell channels come first in guide.xml (A to Z), before the regular channels.
+* Renaming a lineup (Name box in its panel) updates the shells that use it.
+* Shells are listed A to Z in the admin page.
+* Light/dark switch at the top right of the admin and guide pages, remembered in the browser.
+
 # mXML v0.1.10 (2026-12-15)
 
 * Shells screen: editable ID per shell (e.g. type a Gracenote station ID like 128066). Read-only while the shell is

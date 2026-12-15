@@ -332,3 +332,34 @@ export function saveShells(shells: Shell[]): void {
     if (existsSync(shellsFile)) copyFileSync(shellsFile, shellsFile.replace(/\.ya?ml$/, "") + ".previous.yml");
     writeAtomic(shellsFile, serializeShells(shells));
 }
+
+/** Points shell sources at a lineup's new name after it is renamed (comments in the file are kept). */
+export function renameLineupInShells(
+    text: string,
+    oldName: string,
+    newName: string,
+): { text: string; changed: number } {
+    const doc = parseDocument(text);
+    const list = doc.get("shells");
+    let changed = 0;
+    if (isSeq(list)) {
+        for (const shell of list.items) {
+            const sources = isMap(shell) ? shell.get("sources") : undefined;
+            if (!isSeq(sources)) continue;
+            for (const src of sources.items) {
+                if (isMap(src) && str(src.get("lineup")).toLowerCase() === oldName.trim().toLowerCase()) {
+                    src.set("lineup", newName);
+                    changed++;
+                }
+            }
+        }
+    }
+    return { text: changed ? doc.toString() : text, changed };
+}
+
+export function renameLineupInShellsFile(oldName: string, newName: string): number {
+    if (!existsSync(shellsFile) || oldName.trim().toLowerCase() === newName.trim().toLowerCase()) return 0;
+    const { text, changed } = renameLineupInShells(readFileSync(shellsFile, "utf-8"), oldName, newName);
+    if (changed) writeAtomic(shellsFile, text);
+    return changed;
+}

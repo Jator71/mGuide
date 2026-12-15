@@ -51,6 +51,12 @@ function parseChannelNo(no: string | null | undefined): number[] {
 
 // Shared comparator honoring --sortname, --stationid, else numeric channelNo
 function channelComparator(a: Channel, b: Channel, options: XmltvOptions): number {
+    if (options.firstChannels?.length) {
+        const ia = options.firstChannels.indexOf(a.channelId);
+        const ib = options.firstChannels.indexOf(b.channelId);
+        if (ia !== ib && (ia < 0 || ib < 0)) return ia < 0 ? 1 : -1;
+        if (ia >= 0) return ia - ib;
+    }
     if (options.sortname) {
         const aName = (a.callSign || a.affiliateName || "").toString();
         const bName = (b.callSign || b.affiliateName || "").toString();
