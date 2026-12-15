@@ -289,8 +289,12 @@ export function serializeShells(shells: Shell[]): string {
  * is locked in the file and still locked in the edit is kept exactly as saved, and a locked shell can't be
  * deleted; unlock it first.
  */
-export function mergeShellEdits(saved: Shell[], incoming: unknown[]): { shells: Shell[]; warnings: string[] } {
+export function mergeShellEdits(
+    saved: Shell[],
+    incoming: unknown[],
+): { shells: Shell[]; warnings: string[]; problems: string[] } {
     const parsed = parseShells(stringify({ shells: incoming }));
+    const problems = [...parsed.warnings];
     const byId = new Map(saved.filter((s) => s.id).map((s) => [s.id, s]));
     const seen = new Set<string>();
     const shells = parsed.shells.map((shell) => {
@@ -300,9 +304,9 @@ export function mergeShellEdits(saved: Shell[], incoming: unknown[]): { shells: 
         return old.locked && shell.locked ? old : shell;
     });
     const kept = saved.filter((s) => s.locked && s.id && !seen.has(s.id));
-    const warnings = [...parsed.warnings];
+    const warnings: string[] = [];
     if (kept.length) warnings.push(`kept locked shell(s): ${kept.map((s) => s.name).join(", ")} (unlock to delete)`);
-    return { shells: [...shells, ...kept], warnings };
+    return { shells: [...shells, ...kept], warnings, problems };
 }
 
 export function saveShells(shells: Shell[]): void {

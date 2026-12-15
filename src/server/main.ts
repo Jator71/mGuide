@@ -195,9 +195,16 @@ function shellsState(extraWarnings: string[] = []) {
                 name: lineup.name,
                 source: lineup.source,
                 enabled: lineup.enabled,
+                // Ticked channels first; the others can be used too (they're downloaded just for the shell).
                 channels: rows
-                    .filter((row) => isSelected(row, set))
-                    .map((row) => ({ id: row.id, name: row.name, number: row.number, key: row.key })),
+                    .map((row) => ({
+                        id: row.id,
+                        name: row.name,
+                        number: row.number,
+                        key: row.key,
+                        ticked: isSelected(row, set),
+                    }))
+                    .sort((a, b) => Number(b.ticked) - Number(a.ticked)),
             };
         }),
     };
@@ -240,7 +247,9 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     if (parts[0] === "shells" && method === "PUT") {
         const input = await body<{ shells?: unknown[] }>(req);
         if (!Array.isArray(input.shells)) return fail("Send { shells: [...] }");
-        const { shells, warnings } = mergeShellEdits(loadShells().shells, input.shells);
+        const { shells, warnings, problems } = mergeShellEdits(loadShells().shells, input.shells);
+        // Never save a partial list: a source the page sent that can't be read would silently disappear.
+        if (problems.length) return fail(`Not saved: ${problems.join("; ")}`);
         saveShells(shells);
         console.log(`Saved ${shells.length} shell(s) to ${shellsFile}`);
         return json(shellsState(warnings));

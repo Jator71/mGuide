@@ -1,5 +1,12 @@
 # Changelog
 
+# mXML v0.1.9 (2026-12-15)
+
+* Shells screen: fixed sources disappearing on save. After picking a lineup, the channel box showed a channel
+  that wasn't actually chosen, so the source saved with no channel and was dropped. The box now says
+  "pick a channel…" until you pick one, and Save refuses (and names the row) instead of dropping anything.
+* A shell can use any channel in a lineup, ticked or not; channels shells use are downloaded with the lineup.
+
 # mXML v0.1.8 (2026-12-15)
 
 * Admin page: XML shells section to add, edit and delete shells, assign lineup channels or XMLTV URLs/files to
