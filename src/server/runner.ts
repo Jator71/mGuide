@@ -21,6 +21,7 @@ import {
     shiftEvents,
     type ResolvedSource,
     type ShellResult,
+    type ShellSource,
 } from "../shells.js";
 import { assignShellIds, loadExtraSources, loadShells, saveShellIds } from "./shellstore.js";
 import { toListingConfig } from "./channels.js";
@@ -415,9 +416,24 @@ export async function runShells(
         const id = findChannel(lineupData.get(lineup.id), s.channel)?.channelId;
         return id && /^\d+$/.test(id) ? id : undefined;
     });
-    if (assigned.length > 0) {
-        saveShellIds(assigned);
-        console.log(`New shell IDs saved: ${assigned.map((a) => `${a.name} = ${a.id}`).join(", ")}`);
+    // Only save an ID once every lineup source resolves, so a typo in a lineup or channel name doesn't lock in
+    // a name-based ID where a Gracenote one was meant. Until then the shell uses the ID for this build only.
+    const resolves = (s: ShellSource) => {
+        if (!s.lineup) return true;
+        const lineup = findLineup(s.lineup);
+        return Boolean(lineup && findChannel(lineupData.get(lineup.id), s.channel));
+    };
+    const ready = assigned.filter((a) => loaded.shells.find((s) => s.id === a.id)?.sources.every(resolves));
+    if (ready.length > 0) {
+        saveShellIds(ready);
+        console.log(`New shell IDs saved: ${ready.map((a) => `${a.name} = ${a.id}`).join(", ")}`);
+    }
+    const waiting = assigned.filter((a) => !ready.includes(a));
+    if (waiting.length > 0) {
+        console.warn(
+            `Shell IDs not saved yet (a lineup source isn't found, see below): ` +
+                waiting.map((a) => `${a.name} = ${a.id} for now`).join(", "),
+        );
     }
 
     const extra = await loadExtraSources(loaded.shells, {
