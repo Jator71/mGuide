@@ -420,6 +420,12 @@ docker compose up -d --build</pre
                         <div id="lastMsg" style="margin-top: 6px"></div>
                         <div class="row" style="margin-top: 10px">
                             <button class="primary" id="runNow">Build guide now</button>
+                            <button
+                                id="runCache"
+                                title="Rebuild the guide files (and shells) from the last downloads, without downloading anything"
+                            >
+                                Rebuild from cache
+                            </button>
                             <a href="/guide" style="color: var(--accent)">View the guide</a>
                         </div>
                     </div>
@@ -716,6 +722,7 @@ docker compose up -d --build</pre
                         : "not run yet";
                 $("#runPill").className = "pill " + (s.running ? "warn" : s.lastOk ? "ok" : s.lastEnd ? "bad" : "");
                 $("#runNow").disabled = s.running;
+                $("#runCache").disabled = s.running;
                 $("#lastRun").textContent = `Last run: ${fmt(s.lastEnd || s.lastStart)}`;
                 $("#nextRun").textContent = s.running ? "Running now" : `Next run: ${fmt(s.nextRun)}`;
                 $("#lastMsg").textContent = s.lastMessage || "";
@@ -1152,6 +1159,9 @@ docker compose up -d --build</pre
                 }
             }
 
+            $("#runCache").addEventListener("click", async () => {
+                renderState(await api("run?cache=1", { method: "POST" }));
+            });
             $("#runNow").addEventListener("click", async () => {
                 renderState(await api("run", { method: "POST" }));
             });

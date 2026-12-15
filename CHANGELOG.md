@@ -1,5 +1,11 @@
 # Changelog
 
+# mXML v0.1.12 (2026-12-15)
+
+* "Rebuild from cache" button next to Build guide now: rewrites guide.xml, the per-lineup files and shells from the
+  last downloads without fetching anything (handy after editing shells, or when a source is rate-limiting).
+  API: `POST /api/run?cache=1`.
+
 # mXML v0.1.11 (2026-12-15)
 
 * Channels a shell uses are left out of the per-lineup XML files too (not just guide.xml).

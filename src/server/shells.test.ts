@@ -261,5 +261,13 @@ describe("runGuide with shells", () => {
         const second = await runner.runGuide(settings, first.lineups!, true, now);
         expect(second.shells?.[0]?.best).toBe("epg.xml / BBC Adventure");
         expect(second.shells?.[0]?.sources[1]).toMatchObject({ cached: true, used: true });
+
+        // Rebuild from cache: nothing is fetched, files are still written.
+        const fetchMock = vi.fn(async () => new Response("should not be called", { status: 500 }));
+        vi.stubGlobal("fetch", fetchMock);
+        const third = await runner.runGuide(settings, second.lineups!, true, now, true);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(third.lastOk).toBe(true);
+        expect(third.shells?.[0]?.programmes).toBeGreaterThan(0);
     });
 });

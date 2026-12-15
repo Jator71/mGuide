@@ -76,13 +76,13 @@ function nextRunAt(): Date {
     return new Date(Math.min(...active.map((l) => lineupNextAt(l, settings, status.lineups?.[l.id]))));
 }
 
-async function startRun(force = false): Promise<boolean> {
+async function startRun(force = false, cacheOnly = false): Promise<boolean> {
     if (status.running) return false;
     status = { ...status, running: true, lastStart: new Date().toISOString() };
     console.log(`Guide run started`);
     void (async () => {
         try {
-            const result = await runGuide(settings, status.lineups ?? {}, force);
+            const result = await runGuide(settings, status.lineups ?? {}, force, Date.now(), cacheOnly);
             status = { ...status, ...result, running: false };
             // Parse the new merged file now so the guide page opens quickly.
             try {
@@ -256,7 +256,9 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     }
 
     if (parts[0] === "run" && method === "POST") {
-        const started = await startRun(true);
+        // ?cache=1 rebuilds from saved downloads without fetching anything.
+        const cacheOnly = url.searchParams.get("cache") === "1";
+        const started = await startRun(!cacheOnly, cacheOnly);
         return json({ started, ...publicState() });
     }
 

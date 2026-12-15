@@ -281,6 +281,8 @@ export async function runGuide(
     states: Record<string, LineupState>,
     force = false,
     now = Date.now(),
+    /** Rebuild every file from the saved downloads only; nothing is fetched. */
+    cacheOnly = false,
 ): Promise<Omit<RunStatus, "running" | "lastStart">> {
     const results: LineupResult[] = [];
     const merged: MergeListingInput[] = [];
@@ -300,7 +302,8 @@ export async function runGuide(
         };
     }
 
-    const due = active.filter((l) => force || lineupNextAt(l, settings, states[l.id]) <= now);
+    const due = cacheOnly ? [] : active.filter((l) => force || lineupNextAt(l, settings, states[l.id]) <= now);
+    if (cacheOnly) console.log("Rebuilding from saved downloads only (nothing is downloaded)");
     console.log(
         `Building ${settings.days}-day guide: downloading ${due.length} of ${active.length} lineup(s)` +
             (due.length < active.length ? ", reusing the last download for the rest" : ""),
@@ -309,8 +312,20 @@ export async function runGuide(
         const file = lineupFileName(lineup, settings.lineups);
         const state: LineupState = { ...states[lineup.id] };
         const cached = readCache(lineup.id);
-        const isDue = due.includes(lineup) || !cached;
+        const isDue = due.includes(lineup) || (!cached && !cacheOnly);
         let data: GridApiResponse | undefined;
+        if (!cached && cacheOnly) {
+            results.push({
+                id: lineup.id,
+                name: lineup.name,
+                file,
+                channels: 0,
+                programmes: 0,
+                error: "no saved download yet, so it was left out (use Build guide now)",
+            });
+            nextStates[lineup.id] = state;
+            continue;
+        }
         if (isDue) {
             console.log(
                 `--- ${lineup.name} (${lineup.source}, ${lineup.selected.length} channel(s) ticked or used by shells)`,
@@ -385,7 +400,7 @@ export async function runGuide(
     const failed = results.filter((r) => r.error).length;
     if (merged.length > 0) {
         const { data: pooled, stats } = mergeListings(merged, "first");
-        const shells = await runShells(settings, lineupData, force, now);
+        const shells = await runShells(settings, lineupData, force, now, cacheOnly);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
         // Shells come first in the guide, A to Z.
         const firstChannels = shells
@@ -411,7 +426,9 @@ export async function runGuide(
             lastOk: failed === 0,
             lastMessage:
                 `Wrote ${mergedName}.xml with ${stats.channels} channels and ${stats.programmes} programmes` +
-                ` (downloaded ${due.length} of ${active.length} lineups)` +
+                (cacheOnly
+                    ? " (rebuilt from saved downloads, nothing downloaded)"
+                    : ` (downloaded ${due.length} of ${active.length} lineups)`) +
                 (failed ? `; ${failed} lineup(s) failed` : "") +
                 (shells
                     ? `; ${shells.channels.length} of ${shells.results.length} shell(s) built` +
@@ -440,6 +457,7 @@ export async function runShells(
     lineupData: Map<string, GridApiResponse>,
     force: boolean,
     now: number,
+    cacheOnly = false,
 ): Promise<{ channels: Channel[]; replaced: Set<string>; results: ShellResult[]; warnings: string[] } | undefined> {
     const loaded = loadShells();
     for (const w of loaded.warnings) console.warn(`shells.yml: ${w}`);
@@ -483,6 +501,7 @@ export async function runShells(
         maxAgeHours: settings.refreshHours,
         force,
         now,
+        cacheOnly,
     });
     const channels: Channel[] = [];
     const replaced = new Set<string>();
