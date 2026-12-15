@@ -16,6 +16,7 @@ import { buildXmltv } from "../xmltv.js";
 import {
     applyShells,
     buildShell,
+    fillGaps,
     findChannel,
     isPlaceholder,
     shiftEvents,
@@ -136,6 +137,34 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
 }
 
 const countProgrammes = (data: GridApiResponse) => data.channels.reduce((n, c) => n + c.events.length, 0);
+
+/**
+ * Fills gaps in a fresh download from the previous one, per channel: cached programmes that haven't ended and
+ * don't overlap anything fresh are added. Keeps a channel's guide when some of its requests failed (Plex 429s).
+ * Changes `fresh` in place and reports what it added.
+ */
+export function fillFromCache(
+    fresh: GridApiResponse,
+    cached: GridApiResponse,
+    now: number,
+): { channels: number; programmes: number } {
+    const old = new Map(cached.channels.map((c) => [c.channelId, c]));
+    let channels = 0;
+    let programmes = 0;
+    for (const channel of fresh.channels) {
+        const prev = old.get(channel.channelId);
+        if (!prev) continue;
+        const live = prev.events.filter((e) => Date.parse(e.endTime) > now);
+        const added = fillGaps(channel.events, live);
+        if (added.length === 0) continue;
+        channel.events = [...channel.events, ...added].sort(
+            (a, b) => Date.parse(a.startTime) - Date.parse(b.startTime),
+        );
+        channels++;
+        programmes += added.length;
+    }
+    return { channels, programmes };
+}
 
 /** ISO time of the latest programme end, or undefined. */
 export function guideThrough(data: GridApiResponse | undefined): string | undefined {
@@ -333,6 +362,14 @@ export async function runGuide(
             state.attemptedAt = new Date(now).toISOString();
             try {
                 data = await fetchLineup(lineup, settings);
+                if (cached) {
+                    const kept = fillFromCache(data, cached, now);
+                    if (kept.programmes)
+                        console.warn(
+                            `${lineup.name}: kept ${kept.programmes} programme(s) from the last download for ` +
+                                `${kept.channels} channel(s) where this download had gaps (e.g. rate-limited requests)`,
+                        );
+                }
                 writeCache(lineup.id, data);
                 Object.assign(state, {
                     ok: true,

@@ -1,5 +1,13 @@
 # Changelog
 
+# mXML v0.1.13 (2026-12-15)
+
+* Plex guide downloads no longer trip Plex's rate limit: at most 2 channels at a time, requests spaced 0.2 s apart,
+  and a 429 pauses all Plex requests (honouring Retry-After, else 2, 4, 8, 16 s) and retries.
+* Gracenote grid requests get the same back-off on 429/503.
+* When a download still has gaps (a channel or day failed), the channel keeps the matching programmes from the
+  last good download instead of going empty, so shells score it fairly.
+
 # mXML v0.1.12 (2026-12-15)
 
 * "Rebuild from cache" button next to Build guide now: rewrites guide.xml, the per-lineup files and shells from the

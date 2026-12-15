@@ -1,5 +1,6 @@
 import { defaultPref, type ListingConfig } from "./config.js";
 import { fetchProviders, formatProviders, matchProvider } from "./providers.js";
+import { fetchWithBackoff } from "./ratelimit.js";
 
 /**
  * Gracenote answers HTTP 200 with `{"message": "No channels available..."}`
@@ -120,11 +121,7 @@ export async function getTVListings(config: ListingConfig): Promise<GridApiRespo
         tasks.push(() => {
             console.log(`Fetching chunk ${offset / chunkHours + 1}/${Math.ceil(totalHours / chunkHours)}: ${url}`);
 
-            return fetch(url, {
-                headers: {
-                    "User-Agent": config.userAgent || "",
-                },
-            })
+            return fetchWithBackoff(url, { headers: { "User-Agent": config.userAgent || "" } }, { baseDelayMs: 5000 })
                 .then(async (response) => {
                     if (!response.ok) {
                         const errorBody = await response.text();

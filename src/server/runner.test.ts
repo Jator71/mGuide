@@ -120,3 +120,34 @@ describe("guideReach", () => {
         });
     });
 });
+
+describe("fillFromCache", () => {
+    it("keeps cached programmes where the new download has gaps", async () => {
+        const { fillFromCache } = await import("./runner.js");
+        const ev = (s: string, e: string, title: string) => ({ startTime: s, endTime: e, program: { title } });
+        const fresh = {
+            channels: [{ channelId: "p1", events: [ev("2026-12-15T10:00:00Z", "2026-12-15T11:00:00Z", "New")] }],
+        } as never;
+        const cached = {
+            channels: [
+                {
+                    channelId: "p1",
+                    events: [
+                        ev("2026-12-14T10:00:00Z", "2026-12-14T11:00:00Z", "Ended"),
+                        ev("2026-12-15T10:30:00Z", "2026-12-15T11:30:00Z", "Overlaps"),
+                        ev("2026-12-16T10:00:00Z", "2026-12-16T11:00:00Z", "Day 2"),
+                    ],
+                },
+            ],
+        } as never;
+        expect(fillFromCache(fresh, cached, Date.parse("2026-12-15T09:00:00Z"))).toEqual({
+            channels: 1,
+            programmes: 1,
+        });
+        expect(
+            (fresh as { channels: { events: { program: { title: string } }[] }[] }).channels[0]!.events.map(
+                (e) => e.program.title,
+            ),
+        ).toEqual(["New", "Day 2"]);
+    });
+});

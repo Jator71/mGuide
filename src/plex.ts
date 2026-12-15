@@ -6,6 +6,7 @@
  * data, so XMLTV building and merging work unchanged.
  */
 import { randomUUID } from "node:crypto";
+import { fetchWithBackoff } from "./ratelimit.js";
 import { pickArtwork, type Artwork } from "./artwork.js";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
@@ -75,7 +76,8 @@ interface PlexMetadata {
 }
 
 async function getText(url: string, init: RequestInit = {}): Promise<string> {
-    const response = await fetch(url, init);
+    // Plex's EPG answers 429 to bursts: space requests out and back off when it does.
+    const response = await fetchWithBackoff(url, init, { spacingMs: 200 });
     if (!response.ok) {
         const body = await response.text();
         throw new Error(
@@ -351,7 +353,7 @@ export async function getPlexListings(config: ListingConfig, now = new Date()): 
                 thumbnail: plexChannel.thumb || null,
             };
         }),
-        4,
+        2,
     );
 
     return { channels };
