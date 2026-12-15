@@ -90,6 +90,17 @@ describe("runGuide with shells", () => {
         expect(result.shells).toBeUndefined();
     });
 
+    it("doesn't save an ID while a lineup source can't be found", async () => {
+        writeFileSync(
+            shellstore.shellsFile,
+            "shells:\n  - name: Typo\n    sources:\n      - lineup: Nope\n        channel: bbc\n      - lineup: Pluto\n        channel: bbc\n",
+        );
+        vi.stubGlobal("fetch", async () => new Response(guide("bbc", "BBC Adventure", 4)));
+        const result = await runner.runGuide(settings, {}, true, now);
+        expect(result.shells?.[0]?.id).toBe("typo");
+        expect(readFileSync(shellstore.shellsFile, "utf-8")).not.toContain("id:");
+    });
+
     it("replaces source channels with the shell and falls back to the cached copy", async () => {
         writeFileSync(
             shellstore.shellsFile,

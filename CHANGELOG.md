@@ -1,5 +1,10 @@
 # Changelog
 
+# mXML v0.1.7 (2026-12-15)
+
+* Shells: a new shell's ID is only saved into `shells.yml` once all its lineup sources are found, so a mistyped
+  lineup or channel name no longer locks in a name-based ID where a Gracenote one was meant.
+
 # mXML v0.1.6 (2026-12-15)
 
 * XML shells: one guide channel from several sources (lineup channels, extra XMLTV URLs or files), set in
