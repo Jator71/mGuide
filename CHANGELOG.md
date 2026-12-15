@@ -1,5 +1,12 @@
 # Changelog
 
+# mXML v0.1.6 (2026-12-15)
+
+* XML shells: one guide channel from several sources (lineup channels, extra XMLTV URLs or files), set in
+  `/data/shells.yml` (see `shells.example.yml`). Best source by hours ahead, then richness; Whole (default) or
+  Blended per shell; per-source time offset; failed downloads fall back to the last good copy or the next source;
+  shell IDs are written once and kept; `locked` flag. Output in `guide.xml` and `shells.xml`.
+
 # (2025-08-18)
 
 * Changed URL pull to match output from page when stopped working

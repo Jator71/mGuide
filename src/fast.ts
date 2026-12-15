@@ -94,7 +94,7 @@ export function clearFastCache(): void {
     cache.clear();
 }
 
-async function fetchBytes(url: string, headers: Record<string, string> = {}): Promise<Uint8Array> {
+export async function fetchBytes(url: string, headers: Record<string, string> = {}): Promise<Uint8Array> {
     const response = await fetch(url, { headers: { "User-Agent": browserUA, ...headers } });
     if (!response.ok) {
         const body = await response.text().catch(() => "");
@@ -103,7 +103,7 @@ async function fetchBytes(url: string, headers: Record<string, string> = {}): Pr
     return new Uint8Array(await response.arrayBuffer());
 }
 
-function decodeBody(bytes: Uint8Array): string {
+export function decodeBody(bytes: Uint8Array): string {
     const gz = bytes[0] === 0x1f && bytes[1] === 0x8b;
     return new TextDecoder().decode(gz ? gunzipSync(bytes) : bytes);
 }
@@ -537,7 +537,7 @@ export function selectFastChannels(
     return { selected, unmatched };
 }
 
-function toEvent(p: GuideProgramme, channel: FastChannel): Event {
+export function toEvent(p: GuideProgramme, channel: Pick<FastChannel, "name" | "number">): Event {
     const se = /S(\d+)\s*E(\d+)/i.exec(p.episode);
     return {
         callSign: channel.name,

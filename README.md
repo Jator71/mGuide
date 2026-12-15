@@ -63,6 +63,23 @@ Pluto and Plex send several shapes. For Gracenote the other shape is looked up o
 Gracenote's image server once per show and remembered in `data/cache/artwork.json`.
 FAST feeds (Stirr, LG, Samsung, …) usually have a single image, which is used as is.
 
+### XML shells (one channel from several sources)
+
+A shell is one guide channel fed by several sources: channels in your lineups, or any
+extra XMLTV URL or file. On each build mXML scores every source and the shell gets the
+most complete one: most hours of real programmes from now forward first, then (when
+they're within an hour) the richest details. `mode: blended` also fills gaps in the best
+source from the others, without overlaps. Each source can have its own time `offset`
+in minutes, and a source that fails to download falls back to its last good copy, or to
+the other sources.
+
+Shells live in `./data/shells.yml`; copy [`shells.example.yml`](shells.example.yml) to
+start. A shell's ID is the Gracenote station ID when known, otherwise its name
+(`bbc_adventure`); mXML writes it into the file on the first build and never changes it.
+`locked: true` marks a shell you've checked. Shell channels replace the lineup channels
+they use in `guide.xml`, and are also written on their own to `shells.xml(.gz)`. Without
+a `shells.yml`, builds are exactly as before. An admin screen for shells comes next.
+
 ## Finding the exact lineup IDs Gracenote uses
 
 Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:

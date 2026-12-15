@@ -1,0 +1,131 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const dir = mkdtempSync(join(tmpdir(), "mxml-shells-"));
+process.env["DATA_DIR"] = dir;
+
+const runner = await import("./runner.js");
+const store = await import("./store.js");
+const shellstore = await import("./shellstore.js");
+const { clearFastCache } = await import("../fast.js");
+
+const now = Date.UTC(2026, 11, 15, 12);
+const t = (hours: number) => {
+    const d = new Date(now + hours * 3600_000);
+    return d.toISOString().replace(/[-:T]/g, "").slice(0, 14) + " +0000";
+};
+const guide = (id: string, name: string, hours: number, title = "Show") =>
+    `<tv><channel id="${id}"><display-name>${name}</display-name></channel>` +
+    Array.from(
+        { length: hours },
+        (_, i) =>
+            `<programme start="${t(i)}" stop="${t(i + 1)}" channel="${id}"><title>${title} ${i}</title><desc>d</desc></programme>`,
+    ).join("") +
+    `</tv>`;
+
+describe("shells.yml", () => {
+    it("assigns ids once and writes them back, keeping comments", () => {
+        const text = `# my shells
+shells:
+  - name: BBC Adventure   # keep me
+    sources:
+      - lineup: Pluto
+        channel: BBC Adventure
+  - name: WABC
+    sources:
+      - lineup: Locals
+        channel: WABC
+  - id: fixed
+    name: Fixed
+    locked: true
+    sources:
+      - url: https://x.example/a.xml
+        channel: a
+`;
+        const loaded = shellstore.parseShells(text);
+        expect(loaded.shells.map((s) => [s.mode, s.locked])).toEqual([
+            ["whole", false],
+            ["whole", false],
+            ["whole", true],
+        ]);
+        const ids = shellstore.assignShellIds(loaded, (s) => (s.lineup === "Locals" ? "10003" : undefined));
+        expect(ids).toEqual([
+            { name: "BBC Adventure", id: "bbc_adventure" },
+            { name: "WABC", id: "10003" },
+        ]);
+        const out = shellstore.writeShellIds(text, ids);
+        expect(out).toContain("# keep me");
+        expect(out).toContain("# my shells");
+        const again = shellstore.parseShells(out);
+        expect(again.missingIds).toEqual([]);
+        expect(again.shells.map((s) => s.id)).toEqual(["bbc_adventure", "10003", "fixed"]);
+    });
+    it("skips shells without a name or sources", () => {
+        const loaded = shellstore.parseShells("shells:\n  - name: X\n  - sources: [{url: u, channel: c}]\n");
+        expect(loaded.shells).toEqual([]);
+        expect(loaded.warnings).toHaveLength(2);
+    });
+});
+
+describe("runGuide with shells", () => {
+    beforeAll(() => store.ensureDirs());
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        clearFastCache();
+    });
+
+    const settings = store.cleanSettings({
+        refreshHours: 12,
+        days: 2,
+        lineups: [
+            { id: "a", name: "Pluto", source: "xmltv", url: "https://a.example/a.xml", selected: ["bbc", "other"] },
+        ] as never,
+    });
+
+    it("leaves the guide unchanged with no shells.yml", async () => {
+        vi.stubGlobal("fetch", async () => new Response(guide("bbc", "BBC Adventure", 4)));
+        const result = await runner.runGuide(settings, {}, true, now);
+        expect(result.shells).toBeUndefined();
+    });
+
+    it("replaces source channels with the shell and falls back to the cached copy", async () => {
+        writeFileSync(
+            shellstore.shellsFile,
+            `shells:
+  - name: BBC Adventure
+    sources:
+      - lineup: Pluto
+        channel: bbc
+      - url: https://extra.example/epg.xml
+        channel: BBC Adventure
+        offset: -60
+`,
+        );
+        const lineupXml =
+            guide("bbc", "BBC Adventure", 4).replace("</tv>", "") + guide("other", "Other", 2).replace("<tv>", "");
+        vi.stubGlobal(
+            "fetch",
+            async (url: string) =>
+                new Response(url.includes("extra") ? guide("x1", "BBC Adventure", 10, "Extra") : lineupXml),
+        );
+        const first = await runner.runGuide(settings, {}, true, now);
+        expect(first.shells?.[0]).toMatchObject({ id: "bbc_adventure", best: "epg.xml / BBC Adventure" });
+        const xml = readFileSync(join(dir, "output", "guide.xml"), "utf-8");
+        expect(xml).toContain('<channel id="bbc_adventure">');
+        expect(xml).toContain('<channel id="xmltv-other">');
+        expect(xml).not.toContain('<channel id="xmltv-bbc">');
+        expect(xml).toContain("Extra 1"); // offset -60 moved "Extra 1" to start now
+        expect(readFileSync(join(dir, "output", "shells.xml"), "utf-8")).toContain("bbc_adventure");
+        expect(readFileSync(shellstore.shellsFile, "utf-8")).toContain("id: bbc_adventure");
+
+        // The extra source now fails: its last good copy is used.
+        vi.stubGlobal("fetch", async (url: string) =>
+            url.includes("extra") ? new Response("gone", { status: 500 }) : new Response(lineupXml),
+        );
+        const second = await runner.runGuide(settings, first.lineups!, true, now);
+        expect(second.shells?.[0]?.best).toBe("epg.xml / BBC Adventure");
+        expect(second.shells?.[0]?.sources[1]).toMatchObject({ cached: true, used: true });
+    });
+});
