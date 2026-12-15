@@ -1446,18 +1446,31 @@ docker compose up -d --build</pre
                         });
                     } else {
                         channel = el("select", { disabled: locked });
-                        channel.append(el("option", { value: "", textContent: "pick a ticked channel…" }));
-                        const key = (src.channel || "").toLowerCase();
-                        const hit = rows.find((r) =>
-                            [r.id, r.name, r.number, r.key].some((v) => (v || "").toLowerCase() === key),
-                        );
-                        for (const r of rows)
+                        channel.append(el("option", { value: "", textContent: "pick a channel…" }));
+                        const key = (src.channel || "").trim().toLowerCase();
+                        // An empty key must not match: that showed a channel as picked while none was saved.
+                        const hit = key
+                            ? rows.find((r) =>
+                                  [r.id, r.name, r.number, r.key].some((v) => (v || "").toLowerCase() === key),
+                              )
+                            : undefined;
+                        const option = (r) =>
+                            el("option", { value: r.id, textContent: (r.number ? r.number + " " : "") + r.name });
+                        const ticked = rows.filter((r) => r.ticked);
+                        const other = rows.filter((r) => !r.ticked);
+                        if (ticked.length)
+                            channel.append(el("optgroup", { label: "Ticked in this lineup" }, ...ticked.map(option)));
+                        if (other.length)
                             channel.append(
-                                el("option", { value: r.id, textContent: (r.number ? r.number + " " : "") + r.name }),
+                                el(
+                                    "optgroup",
+                                    { label: "Not ticked (downloaded just for this shell)" },
+                                    ...other.map(option),
+                                ),
                             );
                         if (src.channel && !hit)
                             channel.append(
-                                el("option", { value: src.channel, textContent: `${src.channel} (not ticked)` }),
+                                el("option", { value: src.channel, textContent: `${src.channel} (not in list)` }),
                             );
                         channel.value = hit ? hit.id : src.channel || "";
                         channel.addEventListener("change", () => {
@@ -1549,11 +1562,19 @@ docker compose up -d --build</pre
                 $$open(shellUi.list.length - 1);
             });
             $("#saveShells").addEventListener("click", async () => {
-                const bad = shellUi.list.find(
-                    (s) => !s.name?.trim() || !s.sources?.some((x) => (x.channel || "").trim()),
-                );
-                if (bad) {
-                    shellsStatus("Each shell needs a name and at least one source with a channel.", "bad");
+                const problems = [];
+                for (const shell of shellUi.list) {
+                    const label = shell.name?.trim() || "(unnamed shell)";
+                    if (!shell.name?.trim()) problems.push("a shell has no name");
+                    if (!shell.sources?.length) problems.push(`${label} has no sources`);
+                    (shell.sources || []).forEach((x, i) => {
+                        const kind = sourceKind(x);
+                        if (!(x[kind] || "").trim()) problems.push(`${label} source ${i + 1}: pick a ${kind}`);
+                        if (!(x.channel || "").trim()) problems.push(`${label} source ${i + 1}: pick a channel`);
+                    });
+                }
+                if (problems.length) {
+                    shellsStatus("Not saved: " + problems.join("; "), "bad");
                     return;
                 }
                 try {

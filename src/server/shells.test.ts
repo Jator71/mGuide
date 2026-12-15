@@ -114,6 +114,44 @@ describe("editing shells from the admin page", () => {
         expect(warnings[0]).toMatch(/locked/);
     });
 
+    it("reports a source with no channel instead of dropping it quietly", () => {
+        const { problems } = shellstore.mergeShellEdits(saved, [
+            {
+                name: "BBC Food",
+                sources: [
+                    { lineup: "Plex", channel: "BBC Food" },
+                    { lineup: "Xumo Play", channel: "" },
+                ],
+            },
+        ]);
+        expect(problems).toEqual(["BBC Food: a source is missing lineup/url/file or channel"]);
+    });
+
+    it("downloads channels shells use even when they aren't ticked", () => {
+        const s = store.cleanSettings({
+            lineups: [
+                { id: "x", name: "Xumo Play", source: "xumo", selected: [] },
+                { id: "p", name: "Plex", source: "plex", selected: ["BBC Food"] },
+            ] as never,
+        });
+        const extra = runner.shellChannelsByLineup(s, [
+            {
+                id: "f",
+                name: "F",
+                mode: "whole",
+                locked: false,
+                sources: [
+                    { lineup: "xumo play", channel: "99951177" },
+                    { lineup: "Plex", channel: "bbc food" },
+                ],
+            },
+        ]);
+        expect(runner.activeLineups(s, extra).map((l) => [l.id, l.selected])).toEqual([
+            ["x", ["99951177"]],
+            ["p", ["BBC Food"]],
+        ]);
+    });
+
     it("writes a file that reads back the same", () => {
         const text = shellstore.serializeShells(saved);
         expect(shellstore.parseShells(text).shells).toEqual(saved);

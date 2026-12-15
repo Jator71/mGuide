@@ -226,8 +226,35 @@ export function lineupNextAt(lineup: Lineup, settings: Settings, state: LineupSt
     return Date.parse(state.fetchedAt) + hours * 3600_000;
 }
 
-export function activeLineups(settings: Settings): Lineup[] {
-    return settings.lineups.filter((l) => l.enabled && l.selected.length > 0);
+/**
+ * Channels that shells use from each lineup (by lineup ID). They are downloaded with the lineup even when they
+ * aren't ticked, so a shell source never goes missing because of a tick.
+ */
+export function shellChannelsByLineup(settings: Settings, shells = loadShells().shells): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    for (const shell of shells) {
+        for (const s of shell.sources) {
+            if (!s.lineup || !s.channel) continue;
+            const k = s.lineup.trim().toLowerCase();
+            const lineup =
+                settings.lineups.find((l) => l.id.toLowerCase() === k) ??
+                settings.lineups.find((l) => l.name.trim().toLowerCase() === k);
+            if (lineup) out.set(lineup.id, [...(out.get(lineup.id) ?? []), s.channel]);
+        }
+    }
+    return out;
+}
+
+/** Enabled lineups with something to download: ticked channels plus channels shells use. */
+export function activeLineups(settings: Settings, extra = shellChannelsByLineup(settings)): Lineup[] {
+    return settings.lineups
+        .map((l) => {
+            const more = (extra.get(l.id) ?? []).filter(
+                (c) => !l.selected.some((x) => x.toLowerCase() === c.toLowerCase()),
+            );
+            return more.length ? { ...l, selected: [...l.selected, ...new Set(more)] } : l;
+        })
+        .filter((l) => l.enabled && l.selected.length > 0);
 }
 
 function readCache(id: string): GridApiResponse | undefined {
@@ -265,7 +292,7 @@ export async function runGuide(
         return {
             lastEnd: new Date().toISOString(),
             lastOk: false,
-            lastMessage: "No lineup has any channels ticked, so there is nothing to build.",
+            lastMessage: "No lineup has any channels ticked (or used by a shell), so there is nothing to build.",
             results,
             lineups: states,
         };
@@ -283,7 +310,9 @@ export async function runGuide(
         const isDue = due.includes(lineup) || !cached;
         let data: GridApiResponse | undefined;
         if (isDue) {
-            console.log(`--- ${lineup.name} (${lineup.source}, ${lineup.selected.length} channel(s) ticked)`);
+            console.log(
+                `--- ${lineup.name} (${lineup.source}, ${lineup.selected.length} channel(s) ticked or used by shells)`,
+            );
             state.attemptedAt = new Date(now).toISOString();
             try {
                 data = await fetchLineup(lineup, settings);
