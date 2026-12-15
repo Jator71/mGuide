@@ -35,6 +35,7 @@ import {
 import { adminPage, faviconSvg, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
 import { MXML_VERSION, updateInfo } from "./version.js";
+import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
 import { loadShells, mergeShellEdits, renameLineupInShellsFile, saveShells, shellsFile } from "./shellstore.js";
 
 const port = Number(process.env["PORT"] || 7171);
@@ -243,6 +244,43 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         return json(guideWindow(guide, from, from + hours * 3600_000));
     }
 
+    if (parts[0] === "shells" && parts[1] === "suggest" && method === "GET") {
+        const lineups = settings.lineups
+            .filter((l) => l.enabled)
+            .map((l) => ({ id: l.id, name: l.name, source: l.source, channels: readChannelCache(l)?.channels ?? [] }));
+        const m3u = loadM3uChannels();
+        return json({
+            suggestions: buildSuggestions(lineups, m3u, loadShells().shells),
+            m3uChannels: m3u.length,
+            unloaded: lineups.filter((l) => l.channels.length === 0).map((l) => l.name),
+        });
+    }
+    if (parts[0] === "shells" && parts[1] === "m3u" && method === "POST") {
+        const input = await body<{ text?: string; url?: string }>(req);
+        let text = input.text ?? "";
+        if (!text && input.url) {
+            try {
+                const res = await fetch(input.url);
+                if (!res.ok) return fail(`Could not download the M3U: ${res.status} ${res.statusText}`, 502);
+                text = await res.text();
+            } catch (error) {
+                return fail(
+                    `Could not download the M3U: ${error instanceof Error ? error.message : String(error)}`,
+                    502,
+                );
+            }
+        }
+        const m3u = parseM3u(text);
+        if (!m3u.length) return fail("No channels with a Gracenote ID (tvc-guide-stationid) found in that M3U");
+        saveM3uChannels(m3u);
+        const shells = loadShells().shells;
+        const filled = fillShellsFromM3u(shells, m3u);
+        if (filled) saveShells(shells);
+        console.log(
+            `Imported ${m3u.length} M3U channel(s) with Gracenote IDs; filled number/logo on ${filled} shell(s)`,
+        );
+        return json({ imported: m3u.length, filled, ...shellsState() });
+    }
     if (parts[0] === "shells" && method === "GET") return json(shellsState());
     if (parts[0] === "shells" && method === "PUT") {
         const input = await body<{ shells?: unknown[] }>(req);

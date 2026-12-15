@@ -553,6 +553,56 @@ docker compose up -d --build</pre
                     <span class="dirty hidden" id="shellsDirty">Unsaved changes</span>
                     <span class="status muted" id="shellsStatus"></span>
                 </div>
+                <details class="lineup" id="suggestBox" style="margin-top: 14px">
+                    <summary>
+                        <span class="name">Suggested shells</span>
+                        <span class="pill" id="suggestCount">open to look</span>
+                    </summary>
+                    <div class="lineup-body">
+                        <div class="muted">
+                            Channels found in more than one lineup, and channels from an imported M3U that have a
+                            Gracenote ID. Nothing here is in the guide until you add it. "Check" means the sources were
+                            matched by name only.
+                        </div>
+                        <div class="row" style="margin-top: 10px">
+                            <label
+                                >M3U file <input type="file" id="m3uFile" accept=".m3u,.m3u8,.txt,.md,text/plain"
+                            /></label>
+                            <label
+                                >or M3U URL <input id="m3uUrl" size="40" placeholder="http://…/playlist.m3u"
+                            /></label>
+                            <button id="m3uImport" style="align-self: end">Import M3U</button>
+                            <span class="status muted" id="m3uStatus" style="align-self: end"></span>
+                        </div>
+                        <div class="muted" style="font-size: 12px; margin-top: 4px">
+                            Only channels with a Gracenote ID (tvc-guide-stationid) are used. Their channel number and
+                            logo fill in empty ones on your shells; logos on local network addresses are skipped.
+                        </div>
+                        <div class="row" style="margin-top: 10px">
+                            <input
+                                class="search"
+                                id="suggestSearch"
+                                placeholder="Search by name or Gracenote ID"
+                                size="34"
+                            />
+                        </div>
+                        <div class="tablewrap" style="margin-top: 8px">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th></th>
+                                        <th>Channel</th>
+                                        <th>Gracenote ID</th>
+                                        <th>Number</th>
+                                        <th>Sources</th>
+                                        <th>Match</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="suggestBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </details>
             </section>
 
             <section class="card">
@@ -1357,6 +1407,9 @@ docker compose up -d --build</pre
                         }),
                         el("span", { className: "pill", textContent: shell.mode === "blended" ? "Blended" : "Whole" }),
                         ...(locked ? [el("span", { className: "pill ok", textContent: "🔒 locked" })] : []),
+                        ...(shell.active === false
+                            ? [el("span", { className: "pill warn", textContent: "inactive (not in guide)" })]
+                            : []),
                         ...(result
                             ? [
                                   el("span", {
@@ -1415,6 +1468,13 @@ docker compose up -d --build</pre
                         shellsDirty(true);
                         drawShells();
                     });
+                    const active = el("input", { type: "checkbox", checked: shell.active !== false, disabled: locked });
+                    active.addEventListener("change", (event) => {
+                        shell.active = event.target.checked ? undefined : false;
+                        shellsDirty(true);
+                        drawShells();
+                        $$open(shellUi.list.indexOf(shell));
+                    });
                     const del = el("button", { textContent: "Delete shell", disabled: locked });
                     del.addEventListener("click", () => {
                         if (!confirmDelete(shell)) return;
@@ -1464,6 +1524,15 @@ docker compose up -d --build</pre
                                     },
                                     lock,
                                     " Locked (checked)",
+                                ),
+                                el(
+                                    "label",
+                                    {
+                                        style: "flex-direction: row; display: flex; align-items: center; gap: 6px",
+                                        title: "Inactive shells stay saved but are left out of the guide",
+                                    },
+                                    active,
+                                    " Active",
                                 ),
                                 del,
                             ),
@@ -1724,6 +1793,126 @@ docker compose up -d --build</pre
                     localStorage.setItem(key, folded ? "closed" : "open");
                 });
             }
+
+            // ---------- suggested shells ----------
+            const suggest = { list: null };
+            function drawSuggestions() {
+                const body = $("#suggestBody");
+                body.replaceChildren();
+                if (!suggest.list) return;
+                const q = $("#suggestSearch").value.trim().toLowerCase();
+                const rows = suggest.list.filter(
+                    (s) => !q || s.name.toLowerCase().includes(q) || (s.gracenote || "").includes(q),
+                );
+                $("#suggestCount").textContent =
+                    `${suggest.list.length} suggestion${suggest.list.length === 1 ? "" : "s"}`;
+                for (const s of rows.slice(0, 200)) {
+                    const add = el("button", { textContent: "Add" });
+                    add.addEventListener("click", () => {
+                        shellUi.list.push({
+                            name: s.name,
+                            ...(s.gracenote ? { gracenote: s.gracenote } : {}),
+                            ...(s.number ? { number: s.number } : {}),
+                            ...(s.icon ? { icon: s.icon } : {}),
+                            mode: "whole",
+                            locked: false,
+                            sources: s.sources.length
+                                ? s.sources.map(({ lineup, channel }) => ({ lineup, channel }))
+                                : [{ lineup: shellUi.data?.lineups?.[0]?.name || "", channel: "" }],
+                        });
+                        suggest.list = suggest.list.filter((x) => x !== s);
+                        shellsDirty(true);
+                        drawShells();
+                        drawSuggestions();
+                        $$open(shellUi.list.length - 1);
+                        shellsStatus(
+                            `Added ${s.name}` +
+                                (s.sources.length ? "" : " (no sources found yet: pick one)") +
+                                ". Check it, then Save shells.",
+                            "ok",
+                        );
+                    });
+                    const sources = s.sources.length
+                        ? s.sources.map((x) => x.label).join(" · ")
+                        : "none found in your lineups";
+                    const name = el("td", {});
+                    if (s.icon)
+                        name.append(
+                            el("img", {
+                                src: s.icon,
+                                alt: "",
+                                width: 28,
+                                style: "vertical-align: middle; margin-right: 6px",
+                            }),
+                        );
+                    name.append(s.name);
+                    body.append(
+                        el(
+                            "tr",
+                            {},
+                            el("td", {}, add),
+                            name,
+                            el("td", { textContent: s.gracenote || "" }),
+                            el("td", { textContent: s.number || "" }),
+                            el("td", { textContent: sources, className: s.sources.length ? "" : "muted" }),
+                            el("td", {
+                                textContent: s.match === "gracenote" ? "Gracenote ID" : "Check (name)",
+                                className: s.match === "gracenote" ? "ok" : "warn",
+                            }),
+                        ),
+                    );
+                }
+                if (rows.length > 200)
+                    body.append(
+                        el(
+                            "tr",
+                            {},
+                            el("td", {
+                                colSpan: 6,
+                                className: "muted",
+                                textContent: `…and ${rows.length - 200} more; search to narrow it down.`,
+                            }),
+                        ),
+                    );
+            }
+            async function loadSuggestions() {
+                $("#suggestCount").textContent = "loading…";
+                try {
+                    const data = await api("shells/suggest");
+                    suggest.list = data.suggestions;
+                    drawSuggestions();
+                    if (data.unloaded?.length)
+                        $("#m3uStatus").textContent =
+                            `Channel lists not loaded yet for: ${data.unloaded.join(", ")} (open them under All channels or Lineups).`;
+                } catch (err) {
+                    $("#suggestCount").textContent = "failed: " + err.message;
+                }
+            }
+            $("#suggestBox").addEventListener("toggle", () => {
+                if ($("#suggestBox").open && !suggest.list) loadSuggestions();
+            });
+            $("#suggestSearch").addEventListener("input", drawSuggestions);
+            $("#m3uImport").addEventListener("click", async () => {
+                const file = $("#m3uFile").files?.[0];
+                const url = $("#m3uUrl").value.trim();
+                if (!file && !url) {
+                    $("#m3uStatus").textContent = "Choose an M3U file or enter its URL.";
+                    return;
+                }
+                $("#m3uStatus").textContent = "Importing…";
+                try {
+                    const result = await api("shells/m3u", {
+                        method: "POST",
+                        body: file ? { text: await file.text() } : { url },
+                    });
+                    $("#m3uStatus").textContent =
+                        `Imported ${result.imported} channel(s) with a Gracenote ID; filled number/logo on ${result.filled} shell(s).`;
+                    if (!shellUi.dirty) setShellData(result);
+                    await loadSuggestions();
+                } catch (err) {
+                    $("#m3uStatus").textContent = "Import failed: " + err.message;
+                }
+            });
             refreshState().then(refreshShellScores);
             loadShells();
             setInterval(() => refreshState().then(refreshShellScores), 5000);
