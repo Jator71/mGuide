@@ -1,5 +1,12 @@
 # Changelog
 
+# mXML v0.1.8 (2026-12-15)
+
+* Admin page: XML shells section to add, edit and delete shells, assign lineup channels or XMLTV URLs/files to
+  them, set Whole/Blended and per-source offsets, and lock checked shells. Shows each source's hours ahead,
+  richness and whether it was used in the last build. Saving keeps shell IDs and the previous file
+  (`shells.previous.yml`).
+
 # mXML v0.1.7 (2026-12-15)
 
 * Shells: a new shell's ID is only saved into `shells.yml` once all its lineup sources are found, so a mistyped

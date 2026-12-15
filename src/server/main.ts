@@ -35,6 +35,7 @@ import {
 import { adminPage, faviconSvg, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
 import { MXML_VERSION, updateInfo } from "./version.js";
+import { loadShells, mergeShellEdits, saveShells, shellsFile } from "./shellstore.js";
 
 const port = Number(process.env["PORT"] || 7171);
 const adminUser = process.env["ADMIN_USER"] || "admin";
@@ -178,6 +179,30 @@ function persist(next: Settings) {
     saveSettings(settings);
 }
 
+/** Shells plus what the admin's shell editor needs: last run's scores and each lineup's ticked channels. */
+function shellsState(extraWarnings: string[] = []) {
+    const loaded = loadShells();
+    return {
+        file: shellsFile,
+        shells: loaded.shells,
+        warnings: [...loaded.warnings, ...extraWarnings],
+        results: status.shells ?? [],
+        lineups: settings.lineups.map((lineup) => {
+            const set = selectionSet(lineup);
+            const rows = readChannelCache(lineup)?.channels ?? [];
+            return {
+                id: lineup.id,
+                name: lineup.name,
+                source: lineup.source,
+                enabled: lineup.enabled,
+                channels: rows
+                    .filter((row) => isSelected(row, set))
+                    .map((row) => ({ id: row.id, name: row.name, number: row.number, key: row.key })),
+            };
+        }),
+    };
+}
+
 async function body<T>(req: Request): Promise<T> {
     try {
         return (await req.json()) as T;
@@ -209,6 +234,16 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         const from = Number(url.searchParams.get("from")) || Date.now();
         const hours = Math.min(24, Math.max(1, Number(url.searchParams.get("hours")) || 6));
         return json(guideWindow(guide, from, from + hours * 3600_000));
+    }
+
+    if (parts[0] === "shells" && method === "GET") return json(shellsState());
+    if (parts[0] === "shells" && method === "PUT") {
+        const input = await body<{ shells?: unknown[] }>(req);
+        if (!Array.isArray(input.shells)) return fail("Send { shells: [...] }");
+        const { shells, warnings } = mergeShellEdits(loadShells().shells, input.shells);
+        saveShells(shells);
+        console.log(`Saved ${shells.length} shell(s) to ${shellsFile}`);
+        return json(shellsState(warnings));
     }
 
     if (parts[0] === "run" && method === "POST") {
