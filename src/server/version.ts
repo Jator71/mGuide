@@ -1,5 +1,5 @@
 /** mXML release version. Bump this for every release; the admin page shows it and compares it with GitHub. */
-export const MXML_VERSION = "0.1.7";
+export const MXML_VERSION = "0.1.8";
 
 export const repoUrl = "https://github.com/Jator71/mXML";
 const repoPath = "Jator71/mXML";

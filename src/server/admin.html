@@ -296,6 +296,13 @@
             .providers {
                 margin-top: 10px;
             }
+            .shell-src td input,
+            .shell-src td select {
+                max-width: 260px;
+            }
+            .shell-src td.num input {
+                width: 70px;
+            }
             .hidden {
                 display: none !important;
             }
@@ -438,6 +445,24 @@ docker compose up -d --build</pre
                     skipped.
                 </div>
                 <div id="lineups"></div>
+            </section>
+
+            <section class="card">
+                <h2>XML shells</h2>
+                <div class="muted">
+                    A shell is one guide channel fed by several sources: channels ticked in your lineups, or any XMLTV
+                    URL or file. Each build uses the source with the most hours ahead (richer details break ties within
+                    an hour). Blended also fills that source's gaps from the others. Shell channels replace the lineup
+                    channels they use in the guide. Lock a shell once you've checked it, so it can't be changed by
+                    accident.
+                </div>
+                <div id="shells" style="margin-top: 10px"></div>
+                <div class="row" style="margin-top: 10px">
+                    <button id="addShell">Add shell</button>
+                    <button class="primary" id="saveShells">Save shells</button>
+                    <span class="dirty hidden" id="shellsDirty">Unsaved changes</span>
+                    <span class="status muted" id="shellsStatus"></span>
+                </div>
             </section>
 
             <section class="card">
@@ -1179,8 +1204,373 @@ docker compose up -d --build</pre
                 }
             });
 
-            refreshState();
-            setInterval(refreshState, 5000);
+            // ---------- XML shells ----------
+            const shellUi = { data: null, list: [], dirty: false };
+            const shellsDirty = (value) => {
+                shellUi.dirty = value;
+                $("#shellsDirty").classList.toggle("hidden", !value);
+            };
+            const shellsStatus = (text, cls = "muted") => {
+                $("#shellsStatus").textContent = text;
+                $("#shellsStatus").className = "status " + cls;
+            };
+            function sourceKind(src) {
+                return src.url !== undefined ? "url" : src.file !== undefined ? "file" : "lineup";
+            }
+            function lineupFor(key) {
+                const k = (key || "").trim().toLowerCase();
+                const all = shellUi.data?.lineups || [];
+                return all.find((l) => l.id.toLowerCase() === k) || all.find((l) => l.name.toLowerCase() === k);
+            }
+            function scoreText(shell, index) {
+                const result = (shellUi.data?.results || []).find((r) => r.id && r.id === shell.id);
+                const s = result?.sources?.[index];
+                if (!s) return el("span", { className: "muted", textContent: "not built yet" });
+                if (s.error && !s.cached) return el("span", { className: "bad", textContent: s.error });
+                const text =
+                    `${(s.hours ?? 0).toFixed(1)} h ahead, richness ${(s.richness ?? 0).toFixed(1)}` +
+                    (s.used ? (result.best === s.label ? " · best" : ` · filled ${s.added} gap(s)`) : " · not used") +
+                    (s.cached ? " · last good copy" : "");
+                return el("span", { className: s.used ? "ok" : "muted", textContent: text });
+            }
+            function drawShells() {
+                const box = $("#shells");
+                box.replaceChildren();
+                if (!shellUi.list.length)
+                    box.append(el("p", { className: "muted", textContent: "No shells yet. Add one below." }));
+                shellUi.list.forEach((shell, si) => {
+                    const locked = Boolean(shell.locked);
+                    const change = (fn) => (event) => {
+                        fn(event.target);
+                        shellsDirty(true);
+                    };
+                    const result = (shellUi.data?.results || []).find((r) => r.id && r.id === shell.id);
+                    const summary = el(
+                        "summary",
+                        {},
+                        el("span", { className: "name", textContent: shell.name || "(new shell)" }),
+                        el("span", {
+                            className: "pill",
+                            textContent: shell.id ? `ID ${shell.id}` : "ID set on next build",
+                        }),
+                        el("span", { className: "pill", textContent: shell.mode === "blended" ? "Blended" : "Whole" }),
+                        ...(locked ? [el("span", { className: "pill ok", textContent: "🔒 locked" })] : []),
+                        ...(result
+                            ? [
+                                  el("span", {
+                                      className: "pill " + (result.error ? "bad" : ""),
+                                      textContent: result.error
+                                          ? "empty last build"
+                                          : `${result.programmes} programmes`,
+                                  }),
+                              ]
+                            : []),
+                    );
+                    const name = el("input", { value: shell.name || "", disabled: locked, size: 24 });
+                    name.addEventListener(
+                        "input",
+                        change((t) => (shell.name = t.value)),
+                    );
+                    const mode = el(
+                        "select",
+                        { disabled: locked },
+                        el("option", { value: "whole", textContent: "Whole (best single source)" }),
+                        el("option", { value: "blended", textContent: "Blended (fill gaps from others)" }),
+                    );
+                    mode.value = shell.mode === "blended" ? "blended" : "whole";
+                    mode.addEventListener(
+                        "change",
+                        change((t) => (shell.mode = t.value)),
+                    );
+                    const number = el("input", { value: shell.number || "", disabled: locked, size: 6 });
+                    number.addEventListener(
+                        "input",
+                        change((t) => (shell.number = t.value)),
+                    );
+                    const icon = el("input", {
+                        value: shell.icon || "",
+                        disabled: locked,
+                        size: 30,
+                        placeholder: "(from source)",
+                    });
+                    icon.addEventListener(
+                        "input",
+                        change((t) => (shell.icon = t.value)),
+                    );
+                    const lock = el("input", { type: "checkbox", checked: locked });
+                    lock.addEventListener("change", (event) => {
+                        shell.locked = event.target.checked;
+                        shellsDirty(true);
+                        drawShells();
+                    });
+                    const del = el("button", { textContent: "Delete shell", disabled: locked });
+                    del.addEventListener("click", () => {
+                        if (!confirmDelete(shell)) return;
+                        shellUi.list.splice(si, 1);
+                        shellsDirty(true);
+                        drawShells();
+                    });
+
+                    const tbody = el("tbody");
+                    (shell.sources || []).forEach((src, i) => tbody.append(sourceRow(shell, src, i, locked)));
+                    const addSrc = el("button", { textContent: "Add source", disabled: locked });
+                    addSrc.addEventListener("click", () => {
+                        const first = shellUi.data?.lineups?.[0];
+                        shell.sources.push({ lineup: first?.name || "", channel: "" });
+                        shellsDirty(true);
+                        drawShells();
+                        $$open(si);
+                    });
+
+                    const details = el(
+                        "details",
+                        { className: "lineup" },
+                        summary,
+                        el(
+                            "div",
+                            { className: "lineup-body" },
+                            el(
+                                "div",
+                                { className: "row" },
+                                el("label", {}, "Name ", name),
+                                el("label", {}, "Mode ", mode),
+                                el("label", {}, "Number ", number),
+                                el("label", {}, "Logo URL ", icon),
+                                el(
+                                    "label",
+                                    {
+                                        style: "flex-direction: row; display: flex; align-items: center; gap: 6px",
+                                        title: "Locked shells can't be edited or deleted until unlocked",
+                                    },
+                                    lock,
+                                    " Locked (checked)",
+                                ),
+                                del,
+                            ),
+                            el(
+                                "div",
+                                { className: "tablewrap", style: "margin-top: 10px" },
+                                el(
+                                    "table",
+                                    { className: "shell-src" },
+                                    el(
+                                        "thead",
+                                        {},
+                                        el(
+                                            "tr",
+                                            {},
+                                            ...[
+                                                "Type",
+                                                "Lineup / URL / file",
+                                                "Channel",
+                                                "Offset (min)",
+                                                "Last build",
+                                                "",
+                                            ].map((h) => el("th", { textContent: h })),
+                                        ),
+                                    ),
+                                    tbody,
+                                ),
+                            ),
+                            el("div", { className: "row", style: "margin-top: 8px" }, addSrc),
+                        ),
+                    );
+                    details.dataset.index = si;
+                    if (shellUi.open?.has(si)) details.open = true;
+                    details.addEventListener("toggle", () => {
+                        shellUi.open ??= new Set();
+                        details.open ? shellUi.open.add(si) : shellUi.open.delete(si);
+                    });
+                    box.append(details);
+                });
+            }
+            function $$open(si) {
+                const d = $(`#shells details[data-index="${si}"]`);
+                if (d) d.open = true;
+            }
+            function confirmDelete(shell) {
+                return window.confirm(`Delete the shell "${shell.name}"? Its ID is lost and can't be reused.`);
+            }
+            function sourceRow(shell, src, i, locked) {
+                const kind = sourceKind(src);
+                const changed = () => shellsDirty(true);
+                const type = el(
+                    "select",
+                    { disabled: locked },
+                    el("option", { value: "lineup", textContent: "Lineup channel" }),
+                    el("option", { value: "url", textContent: "XMLTV URL" }),
+                    el("option", { value: "file", textContent: "XMLTV file" }),
+                );
+                type.value = kind;
+                type.addEventListener("change", () => {
+                    const next = { channel: src.channel || "", offset: src.offset };
+                    if (type.value === "lineup") next.lineup = shellUi.data?.lineups?.[0]?.name || "";
+                    else next[type.value] = "";
+                    shell.sources[i] = next;
+                    changed();
+                    drawShells();
+                    $$open(shellUi.list.indexOf(shell));
+                });
+
+                let where;
+                let channel;
+                if (kind === "lineup") {
+                    const lineup = lineupFor(src.lineup);
+                    where = el("select", { disabled: locked });
+                    for (const l of shellUi.data?.lineups || [])
+                        where.append(
+                            el("option", { value: l.name, textContent: l.name + (l.enabled ? "" : " (off)") }),
+                        );
+                    if (!lineup)
+                        where.append(el("option", { value: src.lineup, textContent: `${src.lineup} (not found)` }));
+                    where.value = lineup ? lineup.name : src.lineup;
+                    where.addEventListener("change", () => {
+                        src.lineup = where.value;
+                        src.channel = "";
+                        changed();
+                        drawShells();
+                        $$open(shellUi.list.indexOf(shell));
+                    });
+                    const rows = lineup?.channels || [];
+                    if (!rows.length) {
+                        channel = el("input", {
+                            value: src.channel || "",
+                            disabled: locked,
+                            size: 18,
+                            placeholder: "ID, call sign or name",
+                            title: "Open this lineup above (and tick the channel) to pick from a list",
+                        });
+                        channel.addEventListener("input", () => {
+                            src.channel = channel.value;
+                            changed();
+                        });
+                    } else {
+                        channel = el("select", { disabled: locked });
+                        channel.append(el("option", { value: "", textContent: "pick a ticked channel…" }));
+                        const key = (src.channel || "").toLowerCase();
+                        const hit = rows.find((r) =>
+                            [r.id, r.name, r.number, r.key].some((v) => (v || "").toLowerCase() === key),
+                        );
+                        for (const r of rows)
+                            channel.append(
+                                el("option", { value: r.id, textContent: (r.number ? r.number + " " : "") + r.name }),
+                            );
+                        if (src.channel && !hit)
+                            channel.append(
+                                el("option", { value: src.channel, textContent: `${src.channel} (not ticked)` }),
+                            );
+                        channel.value = hit ? hit.id : src.channel || "";
+                        channel.addEventListener("change", () => {
+                            src.channel = channel.value;
+                            const row = rows.find((r) => r.id === channel.value);
+                            if (row && !shell.name) {
+                                shell.name = row.name;
+                                drawShells();
+                                $$open(shellUi.list.indexOf(shell));
+                            }
+                            changed();
+                        });
+                    }
+                } else {
+                    where = el("input", {
+                        value: src[kind] || "",
+                        disabled: locked,
+                        size: 34,
+                        placeholder: kind === "url" ? "https://…/epg.xml.gz" : "/data/xmltv/guide.xml",
+                    });
+                    where.addEventListener("input", () => {
+                        src[kind] = where.value;
+                        changed();
+                    });
+                    channel = el("input", {
+                        value: src.channel || "",
+                        disabled: locked,
+                        size: 18,
+                        placeholder: "channel id or name",
+                    });
+                    channel.addEventListener("input", () => {
+                        src.channel = channel.value;
+                        changed();
+                    });
+                }
+                const offset = el("input", { type: "number", step: 15, value: src.offset || 0, disabled: locked });
+                offset.addEventListener("input", () => {
+                    src.offset = Number(offset.value) || 0;
+                    changed();
+                });
+                const remove = el("button", { textContent: "Remove", disabled: locked });
+                remove.addEventListener("click", () => {
+                    shell.sources.splice(i, 1);
+                    changed();
+                    drawShells();
+                    $$open(shellUi.list.indexOf(shell));
+                });
+                return el(
+                    "tr",
+                    {},
+                    el("td", {}, type),
+                    el("td", {}, where),
+                    el("td", {}, channel),
+                    el("td", { className: "num" }, offset),
+                    el("td", {}, scoreText(shell, i)),
+                    el("td", {}, remove),
+                );
+            }
+            function setShellData(data) {
+                shellUi.data = data;
+                shellUi.list = structuredClone(data.shells);
+                shellsDirty(false);
+                drawShells();
+                if (data.warnings?.length) shellsStatus(data.warnings.join("; "), "warn");
+            }
+            async function loadShells() {
+                try {
+                    setShellData(await api("shells"));
+                } catch (err) {
+                    shellsStatus("Could not load shells: " + err.message, "bad");
+                }
+            }
+            let shellRunSeen = null;
+            async function refreshShellScores() {
+                // After a build finishes, pick up the new scores (and IDs) unless there are unsaved edits.
+                const end = state?.status?.lastEnd;
+                if (!end || end === shellRunSeen || state.status.running) return;
+                const first = shellRunSeen === null;
+                shellRunSeen = end;
+                if (first || shellUi.dirty) return;
+                await loadShells();
+            }
+            $("#addShell").addEventListener("click", () => {
+                shellUi.list.push({ name: "", mode: "whole", locked: false, sources: [] });
+                const first = shellUi.data?.lineups?.[0];
+                shellUi.list.at(-1).sources.push({ lineup: first?.name || "", channel: "" });
+                shellsDirty(true);
+                drawShells();
+                $$open(shellUi.list.length - 1);
+            });
+            $("#saveShells").addEventListener("click", async () => {
+                const bad = shellUi.list.find(
+                    (s) => !s.name?.trim() || !s.sources?.some((x) => (x.channel || "").trim()),
+                );
+                if (bad) {
+                    shellsStatus("Each shell needs a name and at least one source with a channel.", "bad");
+                    return;
+                }
+                try {
+                    setShellData(await api("shells", { method: "PUT", body: { shells: shellUi.list } }));
+                    if (!shellUi.data.warnings?.length)
+                        shellsStatus("Saved. Build the guide to apply (new shells get their ID then).", "ok");
+                } catch (err) {
+                    shellsStatus("Save failed: " + err.message, "bad");
+                }
+            });
+            window.addEventListener("beforeunload", (event) => {
+                if (shellUi.dirty) event.preventDefault();
+            });
+
+            refreshState().then(refreshShellScores);
+            loadShells();
+            setInterval(() => refreshState().then(refreshShellScores), 5000);
         </script>
     </body>
 </html>

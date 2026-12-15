@@ -73,12 +73,16 @@ source from the others, without overlaps. Each source can have its own time `off
 in minutes, and a source that fails to download falls back to its last good copy, or to
 the other sources.
 
-Shells live in `./data/shells.yml`; copy [`shells.example.yml`](shells.example.yml) to
-start. A shell's ID is the Gracenote station ID when known, otherwise its name
+Manage shells in the admin page's **XML shells** section: add a shell, pick its sources (a
+ticked channel from any lineup, or an XMLTV URL or file), set Whole or Blended and each
+source's offset, and tick **Locked** once you've checked it (locked shells can't be edited
+or deleted until unlocked). Each source shows its hours ahead and richness from the last
+build. Shells are saved in `./data/shells.yml`, which you can also edit by hand (see
+[`shells.example.yml`](shells.example.yml)). A shell's ID is the Gracenote station ID when known, otherwise its name
 (`bbc_adventure`); mXML writes it into the file on the first build and never changes it.
 `locked: true` marks a shell you've checked. Shell channels replace the lineup channels
 they use in `guide.xml`, and are also written on their own to `shells.xml(.gz)`. Without
-a `shells.yml`, builds are exactly as before. An admin screen for shells comes next.
+a `shells.yml`, builds are exactly as before.
 
 ## Finding the exact lineup IDs Gracenote uses
 

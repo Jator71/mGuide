@@ -69,6 +69,57 @@ shells:
     });
 });
 
+describe("editing shells from the admin page", () => {
+    const saved = shellstore.parseShells(`shells:
+  - id: "50747"
+    name: Food
+    locked: true
+    sources: [{ lineup: Philo, channel: FOODHD }]
+  - id: blend_test
+    name: Blend
+    sources: [{ lineup: Plex, channel: BBC Earth }]
+  - id: gone
+    name: Old
+    sources: [{ lineup: Plex, channel: X }]
+`).shells;
+
+    it("keeps IDs, protects locked shells and lets new ones wait for an ID", () => {
+        const { shells, warnings } = shellstore.mergeShellEdits(saved, [
+            { id: "50747", name: "Renamed", locked: true, sources: [{ lineup: "Philo", channel: "FOODHD" }] },
+            {
+                id: "blend_test",
+                name: "Blend 2",
+                mode: "blended",
+                sources: [{ url: "https://x/e.xml", channel: "a", offset: -60 }],
+            },
+            { id: "made_up", name: "New", sources: [{ lineup: "Plex", channel: "Y" }] },
+        ]);
+        expect(shells.map((s) => [s.id, s.name, s.mode])).toEqual([
+            ["50747", "Food", "whole"],
+            ["blend_test", "Blend 2", "blended"],
+            ["", "New", "whole"],
+        ]);
+        expect(shells[1]!.sources[0]).toEqual({ url: "https://x/e.xml", channel: "a", offset: -60 });
+        expect(warnings).toEqual([]);
+    });
+
+    it("applies edits once a shell is unlocked, and won't delete a locked one", () => {
+        expect(
+            shellstore.mergeShellEdits(saved, [
+                { id: "50747", name: "Renamed", locked: false, sources: [{ lineup: "Philo", channel: "FOODHD" }] },
+            ]).shells[0]!.name,
+        ).toBe("Renamed");
+        const { shells, warnings } = shellstore.mergeShellEdits(saved, []);
+        expect(shells.map((s) => s.id)).toEqual(["50747"]);
+        expect(warnings[0]).toMatch(/locked/);
+    });
+
+    it("writes a file that reads back the same", () => {
+        const text = shellstore.serializeShells(saved);
+        expect(shellstore.parseShells(text).shells).toEqual(saved);
+    });
+});
+
 describe("runGuide with shells", () => {
     beforeAll(() => store.ensureDirs());
     afterEach(() => {

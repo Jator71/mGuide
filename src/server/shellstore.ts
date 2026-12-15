@@ -5,9 +5,9 @@
  * doesn't have one yet, so the ID stays the same from then on even if the name or Gracenote ID changes later.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { isMap, isSeq, parseDocument } from "yaml";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { isMap, isSeq, parseDocument, stringify } from "yaml";
 import { decodeBody, fetchBytes, toEvent } from "../fast.js";
 import { findChannel, newShellId, type Shell, type ShellSource } from "../shells.js";
 import type { Channel, GridApiResponse } from "../tvlistings.js";
@@ -249,4 +249,64 @@ export async function loadExtraSources(
         }
     }
     return out;
+}
+
+// ---------- editing from the admin page ----------
+
+/** Plain shells.yml form of a shell, leaving out defaults. */
+function toYamlShell(shell: Shell): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    if (shell.id) out["id"] = shell.id;
+    out["name"] = shell.name;
+    if (shell.gracenote) out["gracenote"] = shell.gracenote;
+    out["mode"] = shell.mode;
+    if (shell.locked) out["locked"] = true;
+    if (shell.number) out["number"] = shell.number;
+    if (shell.icon) out["icon"] = shell.icon;
+    out["sources"] = shell.sources.map((s) => {
+        const src: Record<string, unknown> = {};
+        if (s.lineup) src["lineup"] = s.lineup;
+        else if (s.url) src["url"] = s.url;
+        else if (s.file) src["file"] = s.file;
+        src["channel"] = s.channel;
+        if (s.offset) src["offset"] = s.offset;
+        return src;
+    });
+    return out;
+}
+
+export function serializeShells(shells: Shell[]): string {
+    return (
+        "# XML shells, edited in the mXML admin page (you can also edit this file by hand).\n" +
+        "# See shells.example.yml in the repository for every option.\n" +
+        stringify({ shells: shells.map(toYamlShell) })
+    );
+}
+
+/**
+ * Applies the admin page's list to the saved one. IDs can't be changed: a shell keeps its saved ID when the
+ * page sends it back, and an ID the page sends that isn't saved is dropped (the build assigns one). A shell that
+ * is locked in the file and still locked in the edit is kept exactly as saved, and a locked shell can't be
+ * deleted; unlock it first.
+ */
+export function mergeShellEdits(saved: Shell[], incoming: unknown[]): { shells: Shell[]; warnings: string[] } {
+    const parsed = parseShells(stringify({ shells: incoming }));
+    const byId = new Map(saved.filter((s) => s.id).map((s) => [s.id, s]));
+    const seen = new Set<string>();
+    const shells = parsed.shells.map((shell) => {
+        const old = shell.id ? byId.get(shell.id) : undefined;
+        if (!old) return { ...shell, id: "" };
+        seen.add(old.id);
+        return old.locked && shell.locked ? old : shell;
+    });
+    const kept = saved.filter((s) => s.locked && s.id && !seen.has(s.id));
+    const warnings = [...parsed.warnings];
+    if (kept.length) warnings.push(`kept locked shell(s): ${kept.map((s) => s.name).join(", ")} (unlock to delete)`);
+    return { shells: [...shells, ...kept], warnings };
+}
+
+export function saveShells(shells: Shell[]): void {
+    mkdirSync(dirname(shellsFile), { recursive: true });
+    if (existsSync(shellsFile)) copyFileSync(shellsFile, shellsFile.replace(/\.ya?ml$/, "") + ".previous.yml");
+    writeAtomic(shellsFile, serializeShells(shells));
 }
