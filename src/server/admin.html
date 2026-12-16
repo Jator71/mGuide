@@ -57,7 +57,7 @@
                 display: inline-flex;
                 align-items: center;
                 gap: 5px;
-                font-size: 12px;
+                font-size: 15px;
                 color: var(--muted);
                 cursor: pointer;
                 user-select: none;
@@ -93,7 +93,7 @@
                 background: var(--bg);
                 color: var(--text);
                 font:
-                    14px/1.45 system-ui,
+                    17.5px/1.45 system-ui,
                     -apple-system,
                     "Segoe UI",
                     sans-serif;
@@ -107,7 +107,7 @@
                 gap: 12px;
             }
             header h1 {
-                font-size: 18px;
+                font-size: 22.5px;
                 margin: 0;
                 line-height: 1.1;
             }
@@ -125,7 +125,7 @@
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                font-size: 11px;
+                font-size: 14px;
                 color: var(--muted);
             }
             .update-btn {
@@ -134,7 +134,7 @@
                 width: 18px;
                 height: 18px;
                 padding: 0;
-                font-size: 11px;
+                font-size: 14px;
                 line-height: 18px;
                 cursor: pointer;
                 background: var(--accent);
@@ -157,7 +157,7 @@
                 border-radius: 8px;
                 background: var(--card);
                 color: var(--text);
-                font-size: 13px;
+                font-size: 16px;
                 box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
             }
             .update-pop p {
@@ -168,7 +168,7 @@
                 padding: 8px;
                 border-radius: 6px;
                 background: var(--bg);
-                font-size: 12px;
+                font-size: 15px;
                 white-space: pre-wrap;
             }
             .update-pop a {
@@ -189,7 +189,7 @@
                 padding: 16px 18px;
             }
             .card h2 {
-                font-size: 15px;
+                font-size: 19px;
                 margin: 0 0 12px;
             }
             .card.fold > h2 {
@@ -202,7 +202,7 @@
             .card.fold > h2::before {
                 content: "▾";
                 color: var(--muted);
-                font-size: 12px;
+                font-size: 15px;
             }
             .card.fold.folded > h2 {
                 margin: 0;
@@ -226,7 +226,7 @@
             }
             label {
                 color: var(--muted);
-                font-size: 12px;
+                font-size: 15px;
                 display: grid;
                 gap: 4px;
             }
@@ -239,8 +239,11 @@
                 border-radius: 6px;
                 padding: 6px 8px;
             }
-            button {
+            button,
+            a.button {
                 font: inherit;
+                text-decoration: none;
+                display: inline-block;
                 border: 1px solid var(--line);
                 background: var(--card);
                 color: var(--text);
@@ -273,7 +276,7 @@
                 color: var(--warn);
             }
             .pill {
-                font-size: 12px;
+                font-size: 15px;
                 padding: 2px 8px;
                 border-radius: 99px;
                 border: 1px solid var(--line);
@@ -284,7 +287,7 @@
                 border: 1px solid var(--line);
                 border-radius: 6px;
                 padding: 4px 8px;
-                font-size: 13px;
+                font-size: 16px;
                 word-break: break-all;
             }
             details.lineup {
@@ -339,7 +342,7 @@
                 position: sticky;
                 top: 0;
                 background: var(--card);
-                font-size: 12px;
+                font-size: 15px;
                 color: var(--muted);
                 z-index: 1;
             }
@@ -361,7 +364,7 @@
                 border: 1px solid var(--line);
                 border-radius: 6px;
                 padding: 8px;
-                font-size: 12px;
+                font-size: 15px;
                 margin: 0;
                 white-space: pre-wrap;
             }
@@ -380,7 +383,7 @@
             }
             .dirty {
                 color: var(--warn);
-                font-size: 12px;
+                font-size: 15px;
             }
         </style>
         <script>
@@ -451,7 +454,7 @@ docker compose up -d --build</pre
                         </div>
                     </div>
                 </div>
-                <div id="fileList" class="muted" style="margin-top: 12px; font-size: 12px"></div>
+                <div id="fileList" class="muted" style="margin-top: 12px; font-size: 15px"></div>
             </section>
 
             <section class="card">
@@ -528,6 +531,28 @@ docker compose up -d --build</pre
                 </details>
             </section>
 
+            <section class="card">
+                <h2>Import / export</h2>
+                <div class="muted">
+                    Save a copy of your settings (lineups, ticked channels and schedule) or your XML shells, or load one
+                    back in. An import replaces what's there now; the old copy is kept as settings.previous.json or
+                    shells.previous.yml in your data folder.
+                </div>
+                <div class="row" style="margin-top: 10px">
+                    <a class="button" href="/api/export/settings" download>Export settings</a>
+                    <button data-import="settings">Import settings…</button>
+                    <a class="button" href="/api/export/shells" download>Export XML shells</a>
+                    <button data-import="shells">Import XML shells…</button>
+                    <input
+                        type="file"
+                        id="importFile"
+                        class="hidden"
+                        accept=".json,.yml,.yaml,application/json,text/yaml"
+                    />
+                    <span class="status muted" id="importStatus"></span>
+                </div>
+            </section>
+
             <section class="card fold" data-fold="lineups">
                 <h2>Lineups <span class="pill fold-count" id="lineupsCount"></span></h2>
                 <div class="muted">
@@ -574,7 +599,7 @@ docker compose up -d --build</pre
                             <button id="m3uImport" style="align-self: end">Import M3U</button>
                             <span class="status muted" id="m3uStatus" style="align-self: end"></span>
                         </div>
-                        <div class="muted" style="font-size: 12px; margin-top: 4px">
+                        <div class="muted" style="font-size: 15px; margin-top: 4px">
                             Only channels with a Gracenote ID (tvc-guide-stationid) are used. Their channel number and
                             logo fill in empty ones on your shells; logos on local network addresses are skipped.
                         </div>
@@ -644,7 +669,7 @@ docker compose up -d --build</pre
                         <label>Headend ID <input id="newHeadendId" placeholder="(auto)" size="10" /></label>
                         <label>Device <input id="newDevice" placeholder="(auto)" size="4" /></label>
                     </div>
-                    <div class="muted" style="font-size: 12px; margin-top: 6px">
+                    <div class="muted" style="font-size: 15px; margin-top: 6px">
                         For antenna (OTA) channels, pick the "Antenna" row or use lineup ID USA-OTA plus your ZIP.
                     </div>
                 </div>
@@ -665,7 +690,7 @@ docker compose up -d --build</pre
                     <span class="name"></span>
                     <span class="pill source"></span>
                     <span class="pill count"></span>
-                    <span class="muted detail" style="font-size: 12px"></span>
+                    <span class="muted detail" style="font-size: 15px"></span>
                 </summary>
                 <div class="lineup-body">
                     <div class="row">
@@ -676,7 +701,7 @@ docker compose up -d --build</pre
                                 align-items: center;
                                 gap: 6px;
                                 color: var(--text);
-                                font-size: 14px;
+                                font-size: 17.5px;
                             "
                             ><input type="checkbox" class="enabled" /> Include in guide</label
                         >
@@ -695,7 +720,7 @@ docker compose up -d --build</pre
                         <button class="refresh">Reload channel list</button>
                         <button class="danger remove">Delete lineup</button>
                     </div>
-                    <div class="muted downloads" style="font-size: 12px; margin-top: 6px"></div>
+                    <div class="muted downloads" style="font-size: 15px; margin-top: 6px"></div>
                     <div class="row" style="margin-top: 10px">
                         <input class="search" placeholder="Filter by name, number, ID or key" size="34" />
                         <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
@@ -1643,8 +1668,18 @@ docker compose up -d --build</pre
                                   [r.id, r.name, r.number, r.key].some((v) => (v || "").toLowerCase() === key),
                               )
                             : undefined;
-                        const option = (r) =>
-                            el("option", { value: r.id, textContent: (r.number ? r.number + " " : "") + r.name });
+                        // Generic names that repeat (two "CBS" feeds) get their Gracenote ID, else their own ID.
+                        const nameCount = new Map();
+                        for (const r of rows) {
+                            const n = (r.name || "").trim().toLowerCase();
+                            nameCount.set(n, (nameCount.get(n) || 0) + 1);
+                        }
+                        const label = (r) => {
+                            const dup = (nameCount.get((r.name || "").trim().toLowerCase()) || 0) > 1;
+                            const tag = dup ? ` (${r.gracenoteId || r.id})` : "";
+                            return (r.number ? r.number + " " : "") + r.name + tag;
+                        };
+                        const option = (r) => el("option", { value: r.id, textContent: label(r) });
                         const ticked = rows.filter((r) => r.ticked);
                         const other = rows.filter((r) => !r.ticked);
                         if (ticked.length)
@@ -1729,6 +1764,37 @@ docker compose up -d --build</pre
                 drawShells();
                 if (data.warnings?.length) shellsStatus(data.warnings.join("; "), "warn");
             }
+            // Import / export
+            let importKind = "";
+            document.querySelectorAll("[data-import]").forEach((button) =>
+                button.addEventListener("click", () => {
+                    importKind = button.dataset.import;
+                    $("#importFile").value = "";
+                    $("#importFile").click();
+                }),
+            );
+            $("#importFile").addEventListener("change", async () => {
+                const file = $("#importFile").files[0];
+                if (!file || !importKind) return;
+                const what = importKind === "settings" ? "settings (all lineups and the schedule)" : "XML shells";
+                if (!confirm(`Replace your ${what} with ${file.name}? The current copy is kept as a .previous file.`))
+                    return;
+                const status = $("#importStatus");
+                status.className = "status muted";
+                status.textContent = "Importing…";
+                try {
+                    const res = await fetch("/api/import/" + importKind, { method: "POST", body: await file.text() });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || res.statusText);
+                    status.className = "status ok";
+                    status.textContent = `Imported ${data.imported}. Reloading…`;
+                    setTimeout(() => location.reload(), 800);
+                } catch (error) {
+                    status.className = "status bad";
+                    status.textContent = error.message;
+                }
+            });
+
             async function loadShells() {
                 try {
                     setShellData(await api("shells"));
