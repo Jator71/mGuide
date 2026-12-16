@@ -2,7 +2,7 @@
  * mXML web admin (built on zap2xml): lineups, channel picking, schedule, and the XMLTV files
  * Dispatcharr (or any XMLTV client) downloads.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { artworkChoices } from "../artwork.js";
 import { fetchProviders } from "../providers.js";
@@ -36,7 +36,15 @@ import { adminPage, faviconSvg, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
 import { MXML_VERSION, updateInfo } from "./version.js";
 import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
-import { loadShells, mergeShellEdits, renameLineupInShellsFile, saveShells, shellsFile } from "./shellstore.js";
+import { exportSettings, importSettings, importShells } from "./backup.js";
+import {
+    loadShells,
+    mergeShellEdits,
+    renameLineupInShellsFile,
+    saveShells,
+    serializeShells,
+    shellsFile,
+} from "./shellstore.js";
 
 const port = Number(process.env["PORT"] || 7171);
 const adminUser = process.env["ADMIN_USER"] || "admin";
@@ -202,6 +210,7 @@ function shellsState(extraWarnings: string[] = []) {
                         id: row.id,
                         name: row.name,
                         number: row.number,
+                        gracenoteId: row.gracenoteId,
                         key: row.key,
                         ticked: isSelected(row, set),
                     }))
@@ -234,6 +243,46 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             artwork: input.artwork ?? settings.artwork,
         });
         return json(publicState());
+    }
+
+    // Export / import of settings (lineups and options) and XML shells. Imports are checked in full first;
+    // the file they replace is kept as settings.previous.json / shells.previous.yml.
+    if (parts[0] === "export" && method === "GET") {
+        const day = new Date().toISOString().slice(0, 10);
+        const download = (text: string, name: string, type: string) =>
+            new Response(text, {
+                headers: { "Content-Type": type, "Content-Disposition": `attachment; filename="${name}"` },
+            });
+        if (parts[1] === "settings")
+            return download(
+                JSON.stringify(exportSettings(settings, MXML_VERSION), null, 2),
+                `mxml-settings-${day}.json`,
+                "application/json; charset=utf-8",
+            );
+        if (parts[1] === "shells")
+            return download(
+                existsSync(shellsFile) ? readFileSync(shellsFile, "utf-8") : serializeShells([]),
+                `mxml-shells-${day}.yml`,
+                "text/yaml; charset=utf-8",
+            );
+    }
+    if (parts[0] === "import" && method === "POST") {
+        const text = await req.text();
+        if (!text.trim()) return fail("That file is empty.");
+        if (parts[1] === "settings") {
+            const result = importSettings(text);
+            if (!result.ok) return fail(result.error);
+            persist({ ...result.value });
+            console.log(`Imported settings: ${result.summary}`);
+            return json({ imported: result.summary, ...publicState() });
+        }
+        if (parts[1] === "shells") {
+            const result = importShells(text);
+            if (!result.ok) return fail(result.error);
+            saveShells(result.value);
+            console.log(`Imported shells: ${result.summary}`);
+            return json({ imported: result.summary, ...shellsState() });
+        }
     }
 
     if (parts[0] === "guide" && method === "GET") {
