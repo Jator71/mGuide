@@ -314,6 +314,14 @@
                 content: "▸";
                 color: var(--muted);
             }
+            details.shell {
+                border-left: 4px solid var(--ok);
+                background: color-mix(in srgb, var(--ok) 7%, var(--card));
+            }
+            details.shell.shell-off {
+                border-left-color: var(--bad);
+                background: color-mix(in srgb, var(--bad) 7%, var(--card));
+            }
             details.lineup[open] > summary::before {
                 content: "▾";
             }
@@ -1446,84 +1454,87 @@ docker compose up -d --build</pre
                               ]
                             : []),
                     );
-                    const name = el("input", { value: shell.name || "", disabled: locked, size: 24 });
-                    const idBox = el("input", {
-                        value: shell.newId ?? shell.id ?? "",
-                        disabled: locked,
-                        size: 12,
-                        placeholder: "auto",
-                    });
-                    idBox.addEventListener(
-                        "input",
-                        change((t) => (shell.newId = t.value.trim())),
-                    );
-                    name.addEventListener(
-                        "input",
-                        change((t) => (shell.name = t.value)),
-                    );
-                    const mode = el(
-                        "select",
-                        { disabled: locked },
-                        el("option", { value: "whole", textContent: "Whole (best single source)" }),
-                        el("option", { value: "blended", textContent: "Blended (fill gaps from others)" }),
-                    );
-                    mode.value = shell.mode === "blended" ? "blended" : "whole";
-                    mode.addEventListener(
-                        "change",
-                        change((t) => (shell.mode = t.value)),
-                    );
-                    const number = el("input", { value: shell.number || "", disabled: locked, size: 6 });
-                    number.addEventListener(
-                        "input",
-                        change((t) => (shell.number = t.value)),
-                    );
-                    const icon = el("input", {
-                        value: shell.icon || "",
-                        disabled: locked,
-                        size: 30,
-                        placeholder: "(from source)",
-                    });
-                    icon.addEventListener(
-                        "input",
-                        change((t) => (shell.icon = t.value)),
-                    );
-                    const lock = el("input", { type: "checkbox", checked: locked });
-                    lock.addEventListener("change", (event) => {
-                        shell.locked = event.target.checked;
-                        shellsDirty(true);
-                        drawShells();
-                    });
-                    const active = el("input", { type: "checkbox", checked: shell.active !== false, disabled: locked });
-                    active.addEventListener("change", (event) => {
-                        shell.active = event.target.checked ? undefined : false;
-                        shellsDirty(true);
-                        drawShells();
-                        $$open(shellUi.list.indexOf(shell));
-                    });
-                    const del = el("button", { textContent: "Delete shell", disabled: locked });
-                    del.addEventListener("click", () => {
-                        if (!confirmDelete(shell)) return;
-                        shellUi.list.splice(si, 1);
-                        shellsDirty(true);
-                        drawShells();
-                    });
+                    // The editor (with its channel lists) is only built when the shell is opened: with hundreds of
+                    // shells, building every one made each click take seconds.
+                    const buildBody = () => {
+                        const name = el("input", { value: shell.name || "", disabled: locked, size: 24 });
+                        const idBox = el("input", {
+                            value: shell.newId ?? shell.id ?? "",
+                            disabled: locked,
+                            size: 12,
+                            placeholder: "auto",
+                        });
+                        idBox.addEventListener(
+                            "input",
+                            change((t) => (shell.newId = t.value.trim())),
+                        );
+                        name.addEventListener(
+                            "input",
+                            change((t) => (shell.name = t.value)),
+                        );
+                        const mode = el(
+                            "select",
+                            { disabled: locked },
+                            el("option", { value: "whole", textContent: "Whole (best single source)" }),
+                            el("option", { value: "blended", textContent: "Blended (fill gaps from others)" }),
+                        );
+                        mode.value = shell.mode === "blended" ? "blended" : "whole";
+                        mode.addEventListener(
+                            "change",
+                            change((t) => (shell.mode = t.value)),
+                        );
+                        const number = el("input", { value: shell.number || "", disabled: locked, size: 6 });
+                        number.addEventListener(
+                            "input",
+                            change((t) => (shell.number = t.value)),
+                        );
+                        const icon = el("input", {
+                            value: shell.icon || "",
+                            disabled: locked,
+                            size: 30,
+                            placeholder: "(from source)",
+                        });
+                        icon.addEventListener(
+                            "input",
+                            change((t) => (shell.icon = t.value)),
+                        );
+                        const lock = el("input", { type: "checkbox", checked: locked });
+                        lock.addEventListener("change", (event) => {
+                            shell.locked = event.target.checked;
+                            shellsDirty(true);
+                            drawShells();
+                        });
+                        const active = el("input", {
+                            type: "checkbox",
+                            checked: shell.active !== false,
+                            disabled: locked,
+                        });
+                        active.addEventListener("change", (event) => {
+                            shell.active = event.target.checked ? undefined : false;
+                            shellsDirty(true);
+                            drawShells();
+                            $$open(shellUi.list.indexOf(shell));
+                        });
+                        const del = el("button", { textContent: "Delete shell", disabled: locked });
+                        del.addEventListener("click", () => {
+                            if (!confirmDelete(shell)) return;
+                            shellUi.list.splice(si, 1);
+                            shellsDirty(true);
+                            drawShells();
+                        });
 
-                    const tbody = el("tbody");
-                    (shell.sources || []).forEach((src, i) => tbody.append(sourceRow(shell, src, i, locked)));
-                    const addSrc = el("button", { textContent: "Add source", disabled: locked });
-                    addSrc.addEventListener("click", () => {
-                        const first = shellUi.data?.lineups?.[0];
-                        shell.sources.push({ lineup: first?.name || "", channel: "" });
-                        shellsDirty(true);
-                        drawShells();
-                        $$open(si);
-                    });
+                        const tbody = el("tbody");
+                        (shell.sources || []).forEach((src, i) => tbody.append(sourceRow(shell, src, i, locked)));
+                        const addSrc = el("button", { textContent: "Add source", disabled: locked });
+                        addSrc.addEventListener("click", () => {
+                            const first = shellUi.data?.lineups?.[0];
+                            shell.sources.push({ lineup: first?.name || "", channel: "" });
+                            shellsDirty(true);
+                            drawShells();
+                            $$open(si);
+                        });
 
-                    const details = el(
-                        "details",
-                        { className: "lineup" },
-                        summary,
-                        el(
+                        return el(
                             "div",
                             { className: "lineup-body" },
                             el(
@@ -1587,12 +1598,27 @@ docker compose up -d --build</pre
                                 ),
                             ),
                             el("div", { className: "row", style: "margin-top: 8px" }, addSrc),
-                        ),
+                        );
+                    };
+                    const details = el(
+                        "details",
+                        { className: "lineup shell " + (shell.active === false ? "shell-off" : "shell-on") },
+                        summary,
                     );
+                    let built = false;
+                    const build = () => {
+                        if (built) return;
+                        built = true;
+                        details.append(buildBody());
+                    };
                     details.dataset.index = si;
-                    if (shellUi.open?.has(si)) details.open = true;
+                    if (shellUi.open?.has(si)) {
+                        build();
+                        details.open = true;
+                    }
                     details.addEventListener("toggle", () => {
                         shellUi.open ??= new Set();
+                        if (details.open) build();
                         details.open ? shellUi.open.add(si) : shellUi.open.delete(si);
                     });
                     box.append(details);
