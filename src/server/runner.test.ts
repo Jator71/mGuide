@@ -166,3 +166,19 @@ describe("byNumberThenName", () => {
         ]);
     });
 });
+
+describe("tickedChannels", () => {
+    const ch = (channelId: string) => ({ channelId, callSign: channelId, events: [] }) as never;
+    const row = (id: string, name = id) => ({ id, name, number: "", gracenoteId: "", key: id, aliases: [name] });
+    const lineup = store.cleanLineup({ id: "x", name: "X", source: "xmltv", selected: ["681", "plexkey", "BBC One"] });
+    const data = { channels: [ch("681"), ch("138"), ch("plex-plexkey"), ch("bbc1"), ch("204")] };
+    const rows = [row("681"), row("138", "BBC Food"), row("plexkey"), row("bbc1", "BBC One"), row("204")];
+
+    it("keeps only ticked channels, matching IDs with or without a source prefix and ticks by name", () => {
+        const ids = runner.tickedChannels(lineup, data, rows).channels.map((c) => c.channelId);
+        expect(ids).toEqual(["681", "plex-plexkey", "bbc1"]);
+    });
+    it("leaves the download alone when there's no channel list yet", () => {
+        expect(runner.tickedChannels(lineup, data, undefined).channels).toHaveLength(5);
+    });
+});

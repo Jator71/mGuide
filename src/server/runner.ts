@@ -25,7 +25,7 @@ import {
     type ShellSource,
 } from "../shells.js";
 import { assignShellIds, loadExtraSources, loadShells, saveShellIds } from "./shellstore.js";
-import { toListingConfig } from "./channels.js";
+import { isSelected, readChannelCache, selectionSet, toListingConfig, type ChannelRow } from "./channels.js";
 import { dataDir, outputDir, writeAtomic, type Lineup, type Settings } from "./store.js";
 
 export const mergedName = "guide";
@@ -294,6 +294,31 @@ export function shellChannelsByLineup(settings: Settings, shells = loadShells().
     return out;
 }
 
+/**
+ * The part of a lineup's download that belongs in the guide: only channels ticked in the admin page. Channels
+ * downloaded just for a shell, or left in an older saved download, are kept out (shells still get the full
+ * download). Matching uses the lineup's channel list, the same rows the admin page ticks; with no channel list
+ * saved yet, the download is used as is.
+ */
+export function tickedChannels(
+    lineup: Lineup,
+    data: GridApiResponse,
+    rows: ChannelRow[] | undefined = readChannelCache(lineup)?.channels,
+): GridApiResponse {
+    if (!rows?.length) return data;
+    const set = selectionSet(lineup);
+    const ticked = new Set<string>();
+    for (const row of rows) if (isSelected(row, set)) ticked.add(row.id.trim().toLowerCase());
+    const tail = (id: string) => id.replace(/^[a-z]+-/, "");
+    return {
+        ...data,
+        channels: data.channels.filter((c) => {
+            const id = c.channelId.trim().toLowerCase();
+            return ticked.has(id) || ticked.has(tail(id));
+        }),
+    };
+}
+
 /** Enabled lineups with something to download: ticked channels plus channels shells use. */
 export function activeLineups(settings: Settings, extra = shellChannelsByLineup(settings)): Lineup[] {
     return settings.lineups
@@ -448,9 +473,14 @@ export async function runGuide(
         }
         nextStates[lineup.id] = state;
         if (data) {
-            merged.push({ label: lineup.name, data });
+            // Shells see everything downloaded; the guide and per-lineup files only get ticked channels.
+            const own = settings.lineups.find((l) => l.id === lineup.id) ?? lineup;
+            const shown = tickedChannels(own, data);
+            const hidden = data.channels.length - shown.channels.length;
+            if (hidden) console.log(`${lineup.name}: ${hidden} unticked channel(s) kept out of the guide`);
+            merged.push({ label: lineup.name, data: shown });
             lineupData.set(lineup.id, data);
-            lineupFiles.push({ lineup, file, data });
+            lineupFiles.push({ lineup, file, data: shown });
         }
     }
 

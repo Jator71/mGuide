@@ -5,6 +5,9 @@
 - Fix: the update icon showed even when you were on the latest version (since v0.1.16, a button style overrode
   the hidden attribute). Any button meant to be hidden stays hidden again.
 
+* Fix: channels that aren't ticked no longer show up in the guide. Channels downloaded only for a shell (and
+  channels left in an older saved download) feed shells but stay out of guide.xml and the per-lineup files.
+
 # mXML v0.1.17 (2026-12-16)
 
 - Admin page is fast again with hundreds of shells: a shell's editor and channel lists are only built when you open
