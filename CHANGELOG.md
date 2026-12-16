@@ -1,5 +1,11 @@
 # Changelog
 
+# mXML v0.1.17 (2026-12-16)
+
+- Admin page is fast again with hundreds of shells: a shell's editor and channel lists are only built when you open
+  it (clicking Active with 208 shells went from about 8 seconds to 0.2).
+- XML shells list: active shells have a green left bar and tint, inactive ones red.
+
 # mXML v0.1.16 (2026-12-16)
 
 - Shell source channel picker: when a lineup has the same channel name more than once (two "CBS" feeds), each
