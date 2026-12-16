@@ -1,5 +1,10 @@
 # Changelog
 
+# mXML v0.1.18 (2026-12-16)
+
+- Fix: the update icon showed even when you were on the latest version (since v0.1.16, a button style overrode
+  the hidden attribute). Any button meant to be hidden stays hidden again.
+
 # mXML v0.1.17 (2026-12-16)
 
 - Admin page is fast again with hundreds of shells: a shell's editor and channel lists are only built when you open

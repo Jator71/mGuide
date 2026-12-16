@@ -88,6 +88,10 @@
             * {
                 box-sizing: border-box;
             }
+            /* Buttons get display: inline-block below; this keeps the hidden attribute working on them. */
+            [hidden] {
+                display: none !important;
+            }
             body {
                 margin: 0;
                 background: var(--bg);
