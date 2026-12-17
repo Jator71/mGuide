@@ -88,6 +88,10 @@
             * {
                 box-sizing: border-box;
             }
+            /* Buttons get display: inline-block below; this keeps the hidden attribute working on them. */
+            [hidden] {
+                display: none !important;
+            }
             body {
                 margin: 0;
                 background: var(--bg);
@@ -1405,9 +1409,16 @@ docker compose up -d --build</pre
                 const all = shellUi.data?.lineups || [];
                 return all.find((l) => l.id.toLowerCase() === k) || all.find((l) => l.name.toLowerCase() === k);
             }
-            function scoreText(shell, index) {
+            // The label the build gives a source ("Lineup / channel", "file.xml / channel"), so a score stays with
+            // its own source after another one is removed or moved.
+            function shellSourceLabel(src) {
+                if (src.lineup !== undefined) return `${lineupFor(src.lineup)?.name ?? src.lineup} / ${src.channel}`;
+                const where = src.url ?? src.file ?? "";
+                return `${where.split(/[/\\]/).pop() || (src.url ? "url:" : "file:") + where} / ${src.channel}`;
+            }
+            function scoreText(shell, src) {
                 const result = (shellUi.data?.results || []).find((r) => r.id && r.id === shell.id);
-                const s = result?.sources?.[index];
+                const s = result?.sources?.find((x) => x.label === shellSourceLabel(src));
                 if (!s) return el("span", { className: "muted", textContent: "not built yet" });
                 if (s.error && !s.cached) return el("span", { className: "bad", textContent: s.error });
                 const text =
@@ -1763,7 +1774,10 @@ docker compose up -d --build</pre
                 });
                 const remove = el("button", { textContent: "Remove", disabled: locked });
                 remove.addEventListener("click", () => {
-                    shell.sources.splice(i, 1);
+                    // Remove this exact source (not "whatever is at position i now").
+                    const at = shell.sources.indexOf(src);
+                    if (at < 0) return;
+                    shell.sources.splice(at, 1);
                     changed();
                     drawShells();
                     $$open(shellUi.list.indexOf(shell));
@@ -1775,7 +1789,7 @@ docker compose up -d --build</pre
                     el("td", {}, where),
                     el("td", {}, channel),
                     el("td", { className: "num" }, offset),
-                    el("td", {}, scoreText(shell, i)),
+                    el("td", {}, scoreText(shell, src)),
                     el("td", {}, remove),
                 );
             }
