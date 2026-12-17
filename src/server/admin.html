@@ -318,13 +318,23 @@
                 content: "▸";
                 color: var(--muted);
             }
+            /* Shell status bar: green = all sources found, yellow = a source has no match, red = no source has guide
+               data, grey = inactive. */
             details.shell {
                 border-left: 4px solid var(--ok);
                 background: color-mix(in srgb, var(--ok) 7%, var(--card));
             }
-            details.shell.shell-off {
+            details.shell.shell-warn {
+                border-left-color: #eab308;
+                background: color-mix(in srgb, #eab308 10%, var(--card));
+            }
+            details.shell.shell-bad {
                 border-left-color: var(--bad);
                 background: color-mix(in srgb, var(--bad) 7%, var(--card));
+            }
+            details.shell.shell-off {
+                border-left-color: color-mix(in srgb, var(--muted) 55%, var(--card));
+                background: var(--card);
             }
             details.lineup[open] > summary::before {
                 content: "▾";
@@ -1427,6 +1437,18 @@ docker compose up -d --build</pre
                     (s.cached ? " · last good copy" : "");
                 return el("span", { className: s.used ? "ok" : "muted", textContent: text });
             }
+            // Status bar colour for a shell, from its last build: off (inactive), bad (no source had guide data),
+            // warn (some source wasn't found or had nothing), ok (every source matched). Not built yet counts as ok.
+            function shellHealth(shell) {
+                if (shell.active === false) return "off";
+                const result = (shellUi.data?.results || []).find((r) => r.id && r.id === shell.id);
+                if (!result) return "ok";
+                const sources = result.sources || [];
+                const hasData = (x) => (!x.error || x.cached) && (x.hours ?? 0) > 0;
+                if (result.error || !result.programmes || !sources.some(hasData)) return "bad";
+                if (sources.some((x) => !hasData(x))) return "warn";
+                return "ok";
+            }
             function drawShells() {
                 const box = $("#shells");
                 const n = shellUi.list.length;
@@ -1611,11 +1633,7 @@ docker compose up -d --build</pre
                             el("div", { className: "row", style: "margin-top: 8px" }, addSrc),
                         );
                     };
-                    const details = el(
-                        "details",
-                        { className: "lineup shell " + (shell.active === false ? "shell-off" : "shell-on") },
-                        summary,
-                    );
+                    const details = el("details", { className: "lineup shell shell-" + shellHealth(shell) }, summary);
                     let built = false;
                     const build = () => {
                         if (built) return;

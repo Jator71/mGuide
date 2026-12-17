@@ -1,5 +1,10 @@
 # Changelog
 
+# mXML v0.1.20 (2026-12-17)
+
+- XML shells list: the left status bar now shows each shell's health from its last build. Green: every source
+  matched. Yellow: a source wasn't found or had no guide data. Red: no source had guide data. Light grey: inactive.
+
 # mXML v0.1.19 (2026-12-17)
 
 - An inactive shell can have no sources (a placeholder to fill in later). Saving drops its rows with no channel
