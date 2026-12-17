@@ -71,6 +71,33 @@ describe("per-lineup refresh", () => {
     });
 });
 
+describe("refresh one lineup", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    it("downloads only that lineup and reuses the others' saved downloads", async () => {
+        const settings = store.cleanSettings({
+            refreshHours: 24,
+            days: 1,
+            lineups: [
+                { id: "r1", name: "R1", source: "xmltv", url: "https://r1.example/x.xml", selected: ["c1"] },
+                { id: "r2", name: "R2", source: "xmltv", url: "https://r2.example/x.xml", selected: ["c1"] },
+            ],
+        });
+        const now = Date.UTC(2026, 11, 14, 3, 30);
+        const fetchMock = vi.fn(async () => new Response(xml("X")));
+        vi.stubGlobal("fetch", fetchMock);
+        const first = await runner.runGuide(settings, {}, true, now);
+        fetchMock.mockClear();
+        clearFastCache();
+        const second = await runner.runGuide(settings, first.lineups!, true, now + 60_000, false, "r2");
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(String(fetchMock.mock.calls[0]![0])).toContain("r2.example");
+        expect(second.results.map((r) => [r.id, Boolean(r.cached)])).toEqual([
+            ["r1", true],
+            ["r2", false],
+        ]);
+    });
+});
+
 describe("guideReach", () => {
     it("reports the furthest, typical and shortest channel", async () => {
         const { guideReach } = await import("./runner.js");

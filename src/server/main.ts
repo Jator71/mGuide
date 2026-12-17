@@ -86,13 +86,13 @@ function nextRunAt(): Date {
     return new Date(Math.min(...active.map((l) => lineupNextAt(l, settings, status.lineups?.[l.id]))));
 }
 
-async function startRun(force = false, cacheOnly = false): Promise<boolean> {
+async function startRun(force = false, cacheOnly = false, only?: string): Promise<boolean> {
     if (status.running) return false;
     status = { ...status, running: true, lastStart: new Date().toISOString() };
-    console.log(`Guide run started`);
+    console.log(only ? `Guide run started (refreshing ${findLineup(only)?.name ?? only} only)` : `Guide run started`);
     void (async () => {
         try {
-            const result = await runGuide(settings, status.lineups ?? {}, force, Date.now(), cacheOnly);
+            const result = await runGuide(settings, status.lineups ?? {}, force, Date.now(), cacheOnly, only);
             status = { ...status, ...result, running: false };
             // Parse the new merged file now so the guide page opens quickly.
             try {
@@ -348,7 +348,15 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     if (parts[0] === "run" && method === "POST") {
         // ?cache=1 rebuilds from saved downloads without fetching anything.
         const cacheOnly = url.searchParams.get("cache") === "1";
-        const started = await startRun(!cacheOnly, cacheOnly);
+        // ?lineup=<id> downloads just that lineup now and rebuilds the guide with the others' saved downloads.
+        const only = url.searchParams.get("lineup") || undefined;
+        if (only) {
+            const lineup = findLineup(only);
+            if (!lineup) return fail("No such lineup", 404);
+            if (!activeLineups(settings).some((l) => l.id === only))
+                return fail(`${lineup.name} isn't in the guide (switched off, or nothing ticked or used by a shell)`);
+        }
+        const started = await startRun(!cacheOnly, cacheOnly, only);
         return json({ started, ...publicState() });
     }
 
