@@ -336,6 +336,24 @@
                 border-left-color: color-mix(in srgb, var(--muted) 55%, var(--card));
                 background: var(--card);
             }
+            .dot {
+                display: inline-block;
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                margin-right: 6px;
+                vertical-align: middle;
+                flex: none;
+            }
+            .dot-ok {
+                background: #22c55e;
+            }
+            .dot-warn {
+                background: #eab308;
+            }
+            .dot-bad {
+                background: #ef4444;
+            }
             details.lineup[open] > summary::before {
                 content: "▾";
             }
@@ -709,6 +727,7 @@ docker compose up -d --build</pre
         <template id="lineupTpl">
             <details class="lineup">
                 <summary>
+                    <span class="dot hidden"></span>
                     <span class="name"></span>
                     <span class="pill source"></span>
                     <span class="pill count"></span>
@@ -1117,6 +1136,17 @@ docker compose up -d --build</pre
                             $(".downloads", root).textContent = bits.join(" · ");
                             $(".downloads", root).className = "downloads " + (summary.lastError ? "bad" : "muted");
                         }
+                        const dot = $(".dot", root);
+                        const health = summary?.health;
+                        dot.className = "dot " + (health ? "dot-" + health : "hidden");
+                        dot.title =
+                            health === "ok"
+                                ? "Last check brought back guide data"
+                                : health === "warn"
+                                  ? "Last check brought back no guide data"
+                                  : health === "bad"
+                                    ? `${summary.misses} checks in a row brought back no guide data`
+                                    : "";
                         if (!rows) updateCount(summary);
                         else updateCount();
                     },
