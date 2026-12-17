@@ -369,6 +369,8 @@ export async function runGuide(
     now = Date.now(),
     /** Rebuild every file from the saved downloads only; nothing is fetched. */
     cacheOnly = false,
+    /** Download only this lineup (by ID), now; the others use their saved downloads. */
+    only?: string,
 ): Promise<Omit<RunStatus, "running" | "lastStart">> {
     const results: LineupResult[] = [];
     const merged: MergeListingInput[] = [];
@@ -388,7 +390,11 @@ export async function runGuide(
         };
     }
 
-    const due = cacheOnly ? [] : active.filter((l) => force || lineupNextAt(l, settings, states[l.id]) <= now);
+    const due = cacheOnly
+        ? []
+        : only
+          ? active.filter((l) => l.id === only)
+          : active.filter((l) => force || lineupNextAt(l, settings, states[l.id]) <= now);
     if (cacheOnly) console.log("Rebuilding from saved downloads only (nothing is downloaded)");
     console.log(
         `Building ${settings.days}-day guide: downloading ${due.length} of ${active.length} lineup(s)` +
@@ -500,7 +506,7 @@ export async function runGuide(
     const failed = results.filter((r) => r.error).length;
     if (merged.length > 0) {
         const { data: pooled, stats } = mergeListings(merged, "first");
-        const shells = await runShells(settings, lineupData, force, now, cacheOnly);
+        const shells = await runShells(settings, lineupData, force && !only, now, cacheOnly);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
         // Shells come first in the guide, in channel-number order (no number: after them, A to Z); the rest follow
         // in their usual number order.

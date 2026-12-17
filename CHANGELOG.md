@@ -1,5 +1,12 @@
 # Changelog
 
+# mXML v0.1.22 (2026-12-17)
+
+- Lineups list: a Refresh button on each lineup downloads just that lineup now and rebuilds the guide with the
+  others' saved downloads (`POST /api/run?lineup=<id>`).
+- Lineup headers show the last successful update time on the right. The URL / lineup ID details moved inside
+  the lineup; a switched-off lineup shows a "not in guide" tag.
+
 # mXML v0.1.21 (2026-12-17)
 
 - Lineups list: a status dot in front of each lineup. Green: its last check brought back guide data. Yellow: the

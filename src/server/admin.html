@@ -731,7 +731,15 @@ docker compose up -d --build</pre
                     <span class="name"></span>
                     <span class="pill source"></span>
                     <span class="pill count"></span>
-                    <span class="muted detail" style="font-size: 15px"></span>
+                    <span class="pill warn off hidden">not in guide</span>
+                    <span class="updated muted" style="margin-left: auto; font-size: 15px"></span>
+                    <button
+                        class="refreshOne"
+                        type="button"
+                        title="Download just this lineup now and rebuild the guide"
+                    >
+                        Refresh
+                    </button>
                 </summary>
                 <div class="lineup-body">
                     <div class="row">
@@ -761,6 +769,7 @@ docker compose up -d --build</pre
                         <button class="refresh">Reload channel list</button>
                         <button class="danger remove">Delete lineup</button>
                     </div>
+                    <div class="muted detail" style="font-size: 15px; margin-top: 6px; word-break: break-all"></div>
                     <div class="muted downloads" style="font-size: 15px; margin-top: 6px"></div>
                     <div class="row" style="margin-top: 10px">
                         <input class="search" placeholder="Filter by name, number, ID or key" size="34" />
@@ -812,6 +821,7 @@ docker compose up -d --build</pre
             let sourceLabel = { gracenote: "Gracenote", plex: "Plex", pluto: "Pluto TV" };
 
             let state = null;
+            let refreshingLineup = null; // lineup ID being refreshed on its own
             const panels = new Map(); // lineup id -> panel controller
 
             const artworkLabels = {
@@ -1084,6 +1094,20 @@ docker compose up -d --build</pre
                     // Shells follow the new name; show it unless the shell editor has unsaved changes.
                     if (!shellUi.dirty) loadShells();
                 });
+                $(".refreshOne", root).addEventListener("click", async (event) => {
+                    // The button sits in the header: don't open/close the lineup.
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const button = event.currentTarget;
+                    button.disabled = true;
+                    try {
+                        refreshingLineup = current.id;
+                        renderState(await api(`run?lineup=${encodeURIComponent(current.id)}`, { method: "POST" }));
+                    } catch (err) {
+                        $(".updated", root).textContent = err.message;
+                        button.disabled = false;
+                    }
+                });
                 $(".remove", root).addEventListener("click", async () => {
                     if (!confirm(`Delete the lineup "${current.name}"?`)) return;
                     renderState(await api(`lineups/${current.id}`, { method: "DELETE" }));
@@ -1107,7 +1131,7 @@ docker compose up -d --build</pre
                             next.source === "gracenote"
                                 ? `${next.lineupId}${next.headendId ? " · headend " + next.headendId : ""}${next.device ? " · device " + next.device : ""}${next.postalCode && next.postalCode !== "-" ? " · " + next.postalCode : ""}`
                                 : next.url || "";
-                        if (!next.enabled) $(".detail", root).textContent += " (not included)";
+                        $(".off", root).classList.toggle("hidden", next.enabled);
                         $(".enabled", root).checked = next.enabled;
                         if (document.activeElement !== $(".rename", root)) $(".rename", root).value = next.name;
                         const cadence = $(".cadence", root);
@@ -1136,6 +1160,15 @@ docker compose up -d --build</pre
                             $(".downloads", root).textContent = bits.join(" · ");
                             $(".downloads", root).className = "downloads " + (summary.lastError ? "bad" : "muted");
                         }
+                        const running = Boolean(state?.status?.running);
+                        if (!running) refreshingLineup = null;
+                        $(".updated", root).textContent =
+                            running && refreshingLineup === next.id
+                                ? "Refreshing…"
+                                : summary?.lastDownload
+                                  ? `Updated ${fmt(summary.lastDownload)}`
+                                  : "Not downloaded yet";
+                        $(".refreshOne", root).disabled = running;
                         const dot = $(".dot", root);
                         const health = summary?.health;
                         dot.className = "dot " + (health ? "dot-" + health : "hidden");
