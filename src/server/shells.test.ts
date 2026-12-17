@@ -271,3 +271,13 @@ describe("runGuide with shells", () => {
         expect(third.shells?.[0]?.programmes).toBeGreaterThan(0);
     });
 });
+
+describe("inactive shells without sources", () => {
+    it("can be saved from the admin page and are skipped by the build", () => {
+        const { shells, problems } = shellstore.mergeShellEdits([], [{ name: "Later", active: false, sources: [] }]);
+        expect(problems).toEqual([]);
+        expect(shells).toMatchObject([{ name: "Later", active: false, sources: [] }]);
+        const settings = store.cleanSettings({ lineups: [] });
+        expect(runner.shellChannelsByLineup(settings, shells).size).toBe(0);
+    });
+});

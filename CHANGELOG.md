@@ -1,5 +1,10 @@
 # Changelog
 
+# mXML v0.1.19 (2026-12-17)
+
+- An inactive shell can have no sources (a placeholder to fill in later). Saving drops its rows with no channel
+  picked, and importing or loading shells.yml keeps it. Active shells still need at least one source.
+
 # mXML v0.1.18 (2026-12-16)
 
 - Fix: the update icon showed even when you were on the latest version (since v0.1.16, a button style overrode

@@ -69,8 +69,10 @@ export function parseShells(text: string): LoadedShells {
         }
         if (sources.some((s) => !s)) warnings.push(`${name}: a source is missing lineup/url/file or channel`);
         const valid = sources.filter((s): s is ShellSource => Boolean(s));
-        if (valid.length === 0) {
-            warnings.push(`${name} has no usable sources, so it was skipped`);
+        const inactive = raw.active === false || str(raw.active).toLowerCase() === "false";
+        // An inactive shell may have no sources yet (a placeholder); an active one needs at least one.
+        if (valid.length === 0 && !inactive) {
+            warnings.push(`${name} has no usable sources, so it was skipped (untick Active to keep it without any)`);
             return;
         }
         const shell: Shell = {
@@ -78,7 +80,7 @@ export function parseShells(text: string): LoadedShells {
             name,
             mode: str(raw.mode).toLowerCase() === "blended" ? "blended" : "whole",
             locked: raw.locked === true || str(raw.locked).toLowerCase() === "true",
-            ...(raw.active === false || str(raw.active).toLowerCase() === "false" ? { active: false } : {}),
+            ...(inactive ? { active: false } : {}),
             sources: valid,
         };
         if (str(raw.gracenote)) shell.gracenote = str(raw.gracenote);
