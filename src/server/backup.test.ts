@@ -57,3 +57,17 @@ describe("shells import", () => {
         expect(importShells(two).ok).toBe(false);
     });
 });
+
+describe("shells without sources", () => {
+    it("keeps an inactive shell with no sources and round-trips it", () => {
+        const text = "shells:\n  - name: Placeholder\n    active: false\n    number: '300'\n";
+        const result = importShells(text);
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.value[0]).toMatchObject({ name: "Placeholder", active: false, sources: [] });
+        expect(importShells(serializeShells(result.value)).ok).toBe(true);
+    });
+    it("still refuses an active shell with no sources", () => {
+        expect(importShells("shells:\n  - name: Empty\n    sources: []\n").ok).toBe(false);
+    });
+});

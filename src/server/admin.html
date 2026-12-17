@@ -1863,11 +1863,15 @@ docker compose up -d --build</pre
             $("#saveShells").addEventListener("click", async () => {
                 const problems = [];
                 for (const shell of shellUi.list) {
+                    // An inactive shell may be a placeholder: rows with no channel picked are dropped, not refused.
+                    if (shell.active === false && !shell.locked)
+                        shell.sources = (shell.sources || []).filter((x) => (x.channel || "").trim());
                     const label = shell.name?.trim() || "(unnamed shell)";
                     if (!shell.name?.trim()) problems.push("a shell has no name");
                     if (shell.newId && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(shell.newId))
                         problems.push(`${label}: the ID can only use letters, numbers, "_", "-" and "."`);
-                    if (!shell.sources?.length) problems.push(`${label} has no sources`);
+                    if (!shell.sources?.length && shell.active !== false)
+                        problems.push(`${label} has no sources (add one, or untick Active to keep it without any)`);
                     (shell.sources || []).forEach((x, i) => {
                         const kind = sourceKind(x);
                         if (!(x[kind] || "").trim()) problems.push(`${label} source ${i + 1}: pick a ${kind}`);
