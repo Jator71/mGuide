@@ -1,5 +1,11 @@
 # Changelog
 
+# mXML v0.1.21 (2026-12-17)
+
+- Lineups list: a status dot in front of each lineup. Green: its last check brought back guide data. Yellow: the
+  last check failed or came back empty. Red: 2 or more checks in a row did. Hover it for details. No dot until a
+  lineup's first check.
+
 # mXML v0.1.20 (2026-12-17)
 
 - XML shells list: the left status bar now shows each shell's health from its last build. Green: every source

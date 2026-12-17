@@ -61,8 +61,20 @@ export interface LineupState {
     attemptedAt?: string;
     ok?: boolean;
     error?: string;
+    /** Checks in a row that brought back no guide data (failed or empty); 0 after one that did. */
+    misses?: number;
     /** What the download covered; a change (ticks, days, lineup IDs) makes it due again. */
     signature?: string;
+}
+
+/**
+ * Status dot for a lineup's last checks: ok (last check brought back guide data), warn (the last one didn't),
+ * bad (2 or more in a row didn't). Undefined before its first check.
+ */
+export function lineupHealth(state: LineupState | undefined): "ok" | "warn" | "bad" | undefined {
+    if (!state?.attemptedAt) return undefined;
+    const misses = state.misses ?? (state.ok === false ? 1 : 0);
+    return misses >= 2 ? "bad" : misses === 1 ? "warn" : "ok";
 }
 
 export interface RunStatus {
@@ -423,6 +435,7 @@ export async function runGuide(
                     signature: lineupSignature(lineup, settings),
                 });
                 const programmes = countProgrammes(data);
+                state.misses = programmes > 0 ? 0 : (state.misses ?? 0) + 1;
                 const reach = guideReach(data);
                 results.push({
                     id: lineup.id,
@@ -445,7 +458,7 @@ export async function runGuide(
                 );
             } catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
-                Object.assign(state, { ok: false, error: message });
+                Object.assign(state, { ok: false, error: message, misses: (state.misses ?? 0) + 1 });
                 console.error(`${lineup.name} failed: ${message}`);
                 data = cached;
                 results.push({

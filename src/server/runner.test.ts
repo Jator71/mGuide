@@ -10,7 +10,7 @@ const store = await import("./store.js");
 const { clearFastCache } = await import("../fast.js");
 
 const xml = (title: string) => `<tv><channel id="c1"><display-name>One</display-name></channel>
-<programme start="20261214030000 +0000" stop="20261214040000 +0000" channel="c1"><title>${title}</title></programme></tv>`;
+<programme start="20261214030000 +0000" stop="20261230040000 +0000" channel="c1"><title>${title}</title></programme></tv>`;
 
 describe("per-lineup refresh", () => {
     beforeAll(() => store.ensureDirs());
@@ -58,6 +58,16 @@ describe("per-lineup refresh", () => {
             ["a", true],
             ["b", false],
         ]);
+        expect(runner.lineupHealth(second.lineups!["b"])).toBe("ok");
+
+        // B fails twice in a row: yellow, then red.
+        fetchMock.mockImplementation(async () => new Response("nope", { status: 500 }));
+        clearFastCache();
+        const third = await runner.runGuide(settings, second.lineups!, false, later + 2 * 3600_000);
+        expect(runner.lineupHealth(third.lineups!["b"])).toBe("warn");
+        clearFastCache();
+        const fourth = await runner.runGuide(settings, third.lineups!, false, later + 4 * 3600_000);
+        expect(runner.lineupHealth(fourth.lineups!["b"])).toBe("bad");
     });
 });
 
@@ -180,5 +190,17 @@ describe("tickedChannels", () => {
     });
     it("leaves the download alone when there's no channel list yet", () => {
         expect(runner.tickedChannels(lineup, data, undefined).channels).toHaveLength(5);
+    });
+});
+
+describe("lineupHealth", () => {
+    it("is green after a check with guide data, yellow after one miss, red after two", () => {
+        const at = "2026-12-17T00:00:00Z";
+        expect(runner.lineupHealth(undefined)).toBeUndefined();
+        expect(runner.lineupHealth({ attemptedAt: at, ok: true, misses: 0 })).toBe("ok");
+        expect(runner.lineupHealth({ attemptedAt: at, ok: false, misses: 1 })).toBe("warn");
+        expect(runner.lineupHealth({ attemptedAt: at, ok: false, misses: 3 })).toBe("bad");
+        // Saved before v0.1.21 (no miss count): a failed last check is yellow.
+        expect(runner.lineupHealth({ attemptedAt: at, ok: false })).toBe("warn");
     });
 });

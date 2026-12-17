@@ -10,6 +10,7 @@ import { UserAgent } from "../useragents.js";
 import { getChannels, isSelected, readChannelCache, selectionSet } from "./channels.js";
 import {
     activeLineups,
+    lineupHealth,
     lineupHours,
     lineupNextAt,
     listOutputFiles,
@@ -166,6 +167,8 @@ function publicState() {
                 lastDownload: state?.fetchedAt ?? null,
                 ...reachOf(lineup.id),
                 lastError: state?.ok === false ? (state.error ?? "failed") : null,
+                health: lineupHealth(state) ?? null,
+                misses: state?.misses ?? 0,
                 nextDownload:
                     lineup.enabled && lineup.selected.length
                         ? new Date(lineupNextAt(lineup, settings, state)).toISOString()
