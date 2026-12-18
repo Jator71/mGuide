@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>mXML guide</title>
+        <title>mGuide guide</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <style>
             :root {
@@ -323,7 +323,7 @@
         <script>
             // Light/dark: remembered in this browser; otherwise follows the system setting.
             (() => {
-                const saved = localStorage.getItem("mxml-theme");
+                const saved = localStorage.getItem("mguide-theme");
                 if (saved) document.documentElement.dataset.theme = saved;
                 const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
                 document.documentElement.classList.toggle("dark", dark);
@@ -333,7 +333,7 @@
     <body>
         <header>
             <img class="logo" src="/favicon.svg" alt="" width="30" height="30" />
-            <h1>mXML guide</h1>
+            <h1>mGuide guide</h1>
             <select id="file" title="Guide file"></select>
             <button id="prev" title="Earlier">◀</button>
             <button id="now">Now</button>
@@ -585,7 +585,7 @@
                 const next = root.classList.contains("dark") ? "light" : "dark";
                 root.dataset.theme = next;
                 root.classList.toggle("dark", next === "dark");
-                localStorage.setItem("mxml-theme", next);
+                localStorage.setItem("mguide-theme", next);
             });
         </script>
     </body>

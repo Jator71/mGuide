@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>mXML admin</title>
+        <title>mGuide admin</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <style>
             :root {
@@ -509,7 +509,7 @@
         <script>
             // Light/dark: remembered in this browser; otherwise follows the system setting.
             (() => {
-                const saved = localStorage.getItem("mxml-theme");
+                const saved = localStorage.getItem("mguide-theme");
                 if (saved) document.documentElement.dataset.theme = saved;
                 const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
                 document.documentElement.classList.toggle("dark", dark);
@@ -520,10 +520,10 @@
         <header>
             <img class="logo" src="/favicon.svg" alt="" width="44" height="44" />
             <div class="brand">
-                <h1>mXML</h1>
+                <h1>mGuide</h1>
                 <div class="ver">
                     <span id="version">v…</span>
-                    <button id="updateBtn" class="update-btn" type="button" hidden title="A newer mXML is available">
+                    <button id="updateBtn" class="update-btn" type="button" hidden title="A newer mGuide is available">
                         ⬆
                     </button>
                     <div id="updatePop" class="update-pop" hidden>
@@ -889,7 +889,7 @@ docker compose up -d --build</pre
                     <span class="status muted" id="mcastStatus" style="align-self: end"></span>
                 </div>
                 <div class="muted" style="font-size: 15px; margin-top: 4px">
-                    mXML reads mCast's playlist (the address plus /playlist). You can also paste the full playlist URL.
+                    mGuide reads mCast's playlist (the address plus /playlist). You can also paste the full playlist URL.
                 </div>
                 <div id="mcastResults" class="hidden" style="margin-top: 10px">
                     <div class="row">
@@ -1041,7 +1041,7 @@ docker compose up -d --build</pre
                     $("#updatePop").hidden = true;
                     return;
                 }
-                $("#updateTitle").textContent = `mXML v${update.latest} is available`;
+                $("#updateTitle").textContent = `mGuide v${update.latest} is available`;
                 $("#updateText").textContent = `You are running v${version}.`;
                 $("#updateLink").href = update.url;
             }
@@ -1054,7 +1054,7 @@ docker compose up -d --build</pre
             });
 
             // Copy a guide link. navigator.clipboard only works on https or localhost, so a LAN address
-            // (http://192.168.x.x:7171) falls back to the older select-and-copy way.
+            // (http://192.168.x.x:3322) falls back to the older select-and-copy way.
             async function copyText(text) {
                 try {
                     if (navigator.clipboard && window.isSecureContext) {
@@ -1091,9 +1091,9 @@ docker compose up -d --build</pre
                 }),
             );
             // The Files list stays folded to its count unless opened (remembered in this browser).
-            $("#filesBox").open = localStorage.getItem("mxml-fold-files") === "open";
+            $("#filesBox").open = localStorage.getItem("mguide-fold-files") === "open";
             $("#filesBox").addEventListener("toggle", () =>
-                localStorage.setItem("mxml-fold-files", $("#filesBox").open ? "open" : "closed"),
+                localStorage.setItem("mguide-fold-files", $("#filesBox").open ? "open" : "closed"),
             );
 
             function renderState(next) {
@@ -1840,7 +1840,7 @@ docker compose up -d --build</pre
                 return hours < 5 ? "warn" : "ok";
             }
             // Paging: 25, 50 or all shells at a time (remembered in this browser). Shell indexes stay global.
-            const shellPage = { size: localStorage.getItem("mxml-shell-page") || "25", page: 0 };
+            const shellPage = { size: localStorage.getItem("mguide-shell-page") || "25", page: 0 };
             $("#shellPageSize").value = shellPage.size;
             function pageRange() {
                 const n = shellUi.list.length;
@@ -1862,7 +1862,7 @@ docker compose up -d --build</pre
             }
             $("#shellPageSize").addEventListener("change", () => {
                 shellPage.size = $("#shellPageSize").value;
-                localStorage.setItem("mxml-shell-page", shellPage.size);
+                localStorage.setItem("mguide-shell-page", shellPage.size);
                 shellPage.page = 0;
                 drawShells();
             });
@@ -2628,7 +2628,7 @@ docker compose up -d --build</pre
             });
             // Lineups and XML shells fold down to their header row; open/closed is remembered in this browser.
             for (const section of document.querySelectorAll("section.fold")) {
-                const key = "mxml-fold-" + section.dataset.fold;
+                const key = "mguide-fold-" + section.dataset.fold;
                 section.classList.toggle("folded", localStorage.getItem(key) !== "open");
                 $("h2", section).addEventListener("click", () => {
                     const folded = section.classList.toggle("folded");
@@ -2851,7 +2851,7 @@ docker compose up -d --build</pre
                 const next = root.classList.contains("dark") ? "light" : "dark";
                 root.dataset.theme = next;
                 root.classList.toggle("dark", next === "dark");
-                localStorage.setItem("mxml-theme", next);
+                localStorage.setItem("mguide-theme", next);
             });
         </script>
     </body>

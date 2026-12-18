@@ -1,5 +1,5 @@
 /**
- * Suggested shells: a library of ready-made shells that mXML spots in your lineups, plus channel numbers and logos
+ * Suggested shells: a library of ready-made shells that mGuide spots in your lineups, plus channel numbers and logos
  * imported from an M3U (Channels DVR style). Suggestions never touch the guide until one is added as a shell.
  */
 import { existsSync, readFileSync } from "node:fs";

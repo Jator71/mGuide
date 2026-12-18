@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/mxml-wordmark-transparent.svg">
-    <img src="branding/mxml-wordmark-light.svg" alt="mXML" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="branding/mguide-wordmark-transparent.svg">
+    <img src="branding/mguide-wordmark-light.svg" alt="mGuide" width="420">
   </picture>
 </p>
 
@@ -19,18 +19,22 @@ See the [Wiki](https://github.com/JCBird1012/zap2xml/wiki) for guides on [Instal
 
 Need help? See [Finding a lineup](https://github.com/JCBird1012/zap2xml/wiki/Finding-a-Lineup-ID) or [Dish and DirecTV lineups](https://github.com/JCBird1012/zap2xml/wiki/US-Dish-Directv-Lineups), or drop a line in the [Discussions](https://github.com/JCBird1012/zap2xml/discussions).
 
-## mXML: web admin in Docker (port 7171)
+## mGuide: web admin in Docker (port 3322)
 
-mXML is the web admin the Docker image starts by default. It builds the guide on a
+mGuide is the web admin the Docker image starts by default. It builds the guide on a
 schedule and serves the files over HTTP, so Dispatcharr (or Plex, Jellyfin, Channels)
 can download them.
 
 ```sh
-git clone https://github.com/Jator71/mXML.git && cd zap2xml
+git clone https://github.com/Jator71/mGuide.git && cd mGuide
 docker compose up -d --build
 ```
 
-Open `http://<server-ip>:7171/` and:
+**Moving from mXML:** mGuide used to be mXML on port 7171. Install it in a new folder, then in the new admin
+use Import/export to load the settings and shells files exported from mXML. Point Dispatcharr / Channels at the
+new 3322 address, then stop the old `mxml` container.
+
+Open `http://<server-ip>:3322/` and:
 
 - **Schedule**: refresh every 1, 3, 6, 12 or 24 hours, and pull 1, 3, 7 or 14 days of guide data.
 - **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Plex free channels, Pluto TV,
@@ -43,8 +47,8 @@ Open `http://<server-ip>:7171/` and:
 
 Each build writes `guide.xml` and `guide.xml.gz` (all lineups merged) plus one file per lineup:
 
-- `http://<server-ip>:7171/xmltv/guide.xml.gz` (use this in Dispatcharr)
-- `http://<server-ip>:7171/xmltv/guide.xml`
+- `http://<server-ip>:3322/xmltv/guide.xml.gz` (use this in Dispatcharr)
+- `http://<server-ip>:3322/xmltv/guide.xml`
 
 Settings, channel lists and guide files are kept in the `/data` volume (`./data` in the
 compose file). To start from an existing YAML config, copy it to `./data/streaming.yml`
@@ -52,7 +56,7 @@ before the first start and its lineups and channel lists are imported. Set
 `ADMIN_PASSWORD` to password-protect the admin page (the `/xmltv/` files stay open), and
 `ADMIN=false` to get the old command-line loop instead of the admin.
 
-The admin shows the mXML version under its name and checks GitHub every 6 hours; when a
+The admin shows the mGuide version under its name and checks GitHub every 6 hours; when a
 newer version is out, an ⬆ icon appears next to it with the update steps. Set
 `UPDATE_CHECK=false` to turn the check off.
 
@@ -66,7 +70,7 @@ FAST feeds (Stirr, LG, Samsung, …) usually have a single image, which is used 
 ### XML shells (one channel from several sources)
 
 A shell is one guide channel fed by several sources: channels in your lineups, or any
-extra XMLTV URL or file. On each build mXML scores every source and the shell gets the
+extra XMLTV URL or file. On each build mGuide scores every source and the shell gets the
 most complete one: most hours of real programmes from now forward first, then (when
 they're within an hour) the richest details. `mode: blended` also fills gaps in the best
 source from the others, without overlaps. Each source can have its own time `offset`
@@ -79,7 +83,7 @@ source's offset, and tick **Locked** once you've checked it (locked shells can't
 or deleted until unlocked). Each source shows its hours ahead and richness from the last
 build. Shells are saved in `./data/shells.yml`, which you can also edit by hand (see
 [`shells.example.yml`](shells.example.yml)). A shell's ID is the Gracenote station ID when known, otherwise its name
-(`bbc_adventure`); mXML writes it into the file on the first build and never changes it.
+(`bbc_adventure`); mGuide writes it into the file on the first build and never changes it.
 `locked: true` marks a shell you've checked. Shell channels replace the lineup channels
 they use in `guide.xml`, and are also written on their own to `shells.xml(.gz)`. Without
 a `shells.yml`, builds are exactly as before.

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-process.env["DATA_DIR"] = mkdtempSync(join(tmpdir(), "mxml-xmlimport-"));
+process.env["DATA_DIR"] = mkdtempSync(join(tmpdir(), "mguide-xmlimport-"));
 const { deleteShell, safeXmlName, saveXmltvFile, shellsFromXmltv } = await import("./xmlimport.js");
 const { parseShells, serializeShells } = await import("./shellstore.js");
 type Shell = import("../shells.js").Shell;

@@ -1,7 +1,7 @@
 /**
  * Shell settings (/data/shells.yml) and the extra XMLTV sources shells can use.
  *
- * shells.yml is edited by hand for now. mXML only ever writes one thing back into it: the `id` of a shell that
+ * shells.yml is edited by hand for now. mGuide only ever writes one thing back into it: the `id` of a shell that
  * doesn't have one yet, so the ID stays the same from then on even if the name or Gracenote ID changes later.
  */
 import { createHash } from "node:crypto";
@@ -298,7 +298,7 @@ function toYamlShell(shell: Shell): Record<string, unknown> {
 
 export function serializeShells(shells: Shell[]): string {
     return (
-        "# XML shells, edited in the mXML admin page (you can also edit this file by hand).\n" +
+        "# XML shells, edited in the mGuide admin page (you can also edit this file by hand).\n" +
         "# See shells.example.yml in the repository for every option.\n" +
         stringify({ shells: shells.map(toYamlShell) })
     );

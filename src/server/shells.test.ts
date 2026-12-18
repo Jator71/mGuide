@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const dir = mkdtempSync(join(tmpdir(), "mxml-shells-"));
+const dir = mkdtempSync(join(tmpdir(), "mguide-shells-"));
 process.env["DATA_DIR"] = dir;
 
 const runner = await import("./runner.js");

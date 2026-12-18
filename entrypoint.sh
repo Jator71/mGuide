@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Default: run the web admin on $PORT (7171). It schedules guide builds itself
+# Default: run the web admin on $PORT (3322). It schedules guide builds itself
 # and serves the XMLTV files. Set ADMIN=false to use the original loop that
 # runs the command-line tool every SLEEP_TIME seconds.
 if [ "${ADMIN:-true}" != "false" ]; then

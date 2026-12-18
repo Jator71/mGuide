@@ -9,14 +9,14 @@ import { parseShells, validShellId } from "./shellstore.js";
 import { cleanSettings, type Settings } from "./store.js";
 
 export interface SettingsExport {
-    mxml: string;
+    mguide: string;
     kind: "settings";
     exportedAt: string;
     settings: Settings;
 }
 
 export function exportSettings(settings: Settings, version: string, now = new Date()): SettingsExport {
-    return { mxml: version, kind: "settings", exportedAt: now.toISOString(), settings };
+    return { mguide: version, kind: "settings", exportedAt: now.toISOString(), settings };
 }
 
 export type ImportResult<T> = { ok: true; value: T; summary: string } | { ok: false; error: string };
@@ -27,7 +27,7 @@ export function importSettings(text: string): ImportResult<Settings> {
     try {
         data = JSON.parse(text);
     } catch {
-        return { ok: false, error: "That file isn't valid JSON. Pick a settings file exported from mXML." };
+        return { ok: false, error: "That file isn't valid JSON. Pick a settings file exported from mGuide." };
     }
     if (!data || typeof data !== "object") return { ok: false, error: "That file has no settings in it." };
     const record = data as Record<string, unknown>;
@@ -35,7 +35,7 @@ export function importSettings(text: string): ImportResult<Settings> {
         return { ok: false, error: `That is a ${String(record["kind"])} export, not a settings export.` };
     const raw = (record["kind"] === "settings" ? record["settings"] : record) as Partial<Settings> | undefined;
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.lineups))
-        return { ok: false, error: "That file has no lineups list, so it isn't an mXML settings file." };
+        return { ok: false, error: "That file has no lineups list, so it isn't an mGuide settings file." };
     const bad = raw.lineups.findIndex((l) => !l || typeof l !== "object");
     if (bad >= 0) return { ok: false, error: `Lineup ${bad + 1} in that file is empty or broken.` };
     const settings = cleanSettings(raw);
@@ -61,7 +61,7 @@ export function importShells(text: string): ImportResult<Shell[]> {
     }
     if (loaded.warnings.length) return { ok: false, error: `Not imported: ${loaded.warnings.join("; ")}` };
     if (!loaded.shells.length && !/^\s*shells\s*:/m.test(text))
-        return { ok: false, error: "That file has no shells list, so it isn't an mXML shells file." };
+        return { ok: false, error: "That file has no shells list, so it isn't an mGuide shells file." };
     const ids = new Set<string>();
     for (const shell of loaded.shells) {
         if (!shell.id) continue;
