@@ -38,6 +38,8 @@ import { guideWindow, loadGuide } from "./guidedata.js";
 import { MXML_VERSION, updateInfo } from "./version.js";
 import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
 import { exportSettings, importSettings, importShells } from "./backup.js";
+import { deleteShell, saveXmltvFile, shellsFromXmltv } from "./xmlimport.js";
+import { decodeBody, fetchBytes } from "../fast.js";
 import {
     loadShells,
     mergeShellEdits,
@@ -332,6 +334,57 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             `Imported ${m3u.length} M3U channel(s) with Gracenote IDs; filled number/logo on ${filled} shell(s)`,
         );
         return json({ imported: m3u.length, filled, ...shellsState() });
+    }
+    // Shells from an outside XMLTV guide: an uploaded file (saved in /data/xmltv) or a URL.
+    if (parts[0] === "shells" && parts[1] === "xmltv" && method === "POST") {
+        const q = url.searchParams;
+        const options = { active: q.get("active") !== "0", skipEmpty: q.get("skipEmpty") !== "0" };
+        let xml: string;
+        let where: { file: string } | { url: string };
+        let fileName = "";
+        if ((req.headers.get("content-type") ?? "").includes("application/json")) {
+            const input = await body<{ url?: string }>(req);
+            const link = (input.url ?? "").trim();
+            if (!/^https?:\/\//i.test(link)) return fail("Enter the XMLTV file's http(s) URL.");
+            try {
+                xml = decodeBody(await fetchBytes(link));
+            } catch (error) {
+                return fail(
+                    `Could not download that XMLTV: ${error instanceof Error ? error.message : String(error)}`,
+                    502,
+                );
+            }
+            where = { url: link };
+        } else {
+            xml = decodeBody(new Uint8Array(await req.arrayBuffer()));
+            fileName = q.get("name") || "guide.xml";
+            where = { file: "" };
+        }
+        if (!/<channel\b/.test(xml)) return fail("No <channel> entries found. Is that an XMLTV guide file?");
+        if ("file" in where) where = { file: saveXmltvFile(fileName, xml) };
+        const result = shellsFromXmltv(xml, where, loadShells().shells, options);
+        if (result.created.length || result.linked.length) saveShells(result.shells);
+        const from = "url" in where ? where.url : where.file;
+        console.log(
+            `XMLTV import from ${from}: ${result.channels} channel(s), ${result.created.length} new shell(s), ` +
+                `${result.linked.length} added to existing shells, ${result.skipped.length} skipped`,
+        );
+        return json({
+            source: from,
+            channels: result.channels,
+            created: result.created.length,
+            linked: result.linked.length,
+            skipped: result.skipped,
+            ...shellsState(),
+        });
+    }
+    if (parts[0] === "shells" && method === "DELETE") {
+        const input = await body<{ id?: string; name?: string }>(req);
+        const result = deleteShell(loadShells().shells, input);
+        if (result.error) return fail(result.error);
+        saveShells(result.shells);
+        console.log(`Deleted shell ${result.removed!.name} (${result.removed!.id || "no ID yet"})`);
+        return json(shellsState());
     }
     if (parts[0] === "shells" && method === "GET") return json(shellsState());
     if (parts[0] === "shells" && method === "PUT") {
