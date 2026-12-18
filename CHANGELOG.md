@@ -1,5 +1,21 @@
 # Changelog
 
+# mXML v0.1.25 (2026-12-18)
+
+- Each open shell has Add source, Save shells and Delete this shell side by side. Its Save saves every shell
+  (same as the button under the list) and keeps that shell open.
+- XML shells list shows 25, 50 or all shells at a time, with Previous / Next (remembered in this browser).
+- Shell status bar colours now go by hours of guide data from the last build (less the time since): green 5 hours
+  or more, yellow under 5 hours, red none or no source attached, grey inactive. A legend sits above the list.
+- XMLTV guides as shells moved into Add a lineup: the XMLTV source takes a URL or an uploaded file, and "Also make
+  every channel a shell" turns each channel into a shell fed by that new lineup (`POST /api/lineups/xmltv`).
+  The old "Create shells from an XMLTV guide" panel and `POST /api/shells/xmltv` are gone. An xmltv lineup's URL
+  may also be a file path (uploaded files live in /data/xmltv).
+- Guide files: "Compressed Guide:" and "Uncompressed Guide:" labels, each link with a Copy button. The Files list
+  folds to a count of guides.
+- "Show ticked channels that aren't in a shell" link under the shells list, with a Make shell button per row.
+- Add a lineup moved above Schedule and folds to its header like Lineups and XML shells.
+
 # mXML v0.1.22 (2026-12-17)
 
 - Lineups list: a Refresh button on each lineup downloads just that lineup now and rebuilds the guide with the
