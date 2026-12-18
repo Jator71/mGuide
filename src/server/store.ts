@@ -54,6 +54,8 @@ export interface Settings {
     timezone: string;
     /** Programme artwork shape: auto, portrait or landscape. */
     artwork: Artwork;
+    /** mCast's address (e.g. http://192.168.0.4:5589) for the mCast audit; empty = not set up. */
+    mcastUrl?: string;
     lineups: Lineup[];
 }
 
@@ -125,6 +127,7 @@ export function cleanSettings(input: Partial<Settings>): Settings {
         days: nearest(input.days, dayChoices, defaults.days),
         timezone: (input.timezone || defaults.timezone).toString(),
         artwork: isArtwork(input.artwork) ? input.artwork : defaults.artwork,
+        ...(String(input.mcastUrl ?? "").trim() ? { mcastUrl: String(input.mcastUrl).trim() } : {}),
         lineups: (input.lineups ?? []).map(cleanLineup),
     };
 }

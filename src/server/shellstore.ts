@@ -26,6 +26,7 @@ interface RawShell {
     active?: unknown;
     number?: unknown;
     icon?: unknown;
+    mcast?: unknown;
     sources?: unknown;
 }
 
@@ -86,6 +87,7 @@ export function parseShells(text: string): LoadedShells {
         if (str(raw.gracenote)) shell.gracenote = str(raw.gracenote);
         if (str(raw.number)) shell.number = str(raw.number);
         if (str(raw.icon)) shell.icon = str(raw.icon);
+        if (str(raw.mcast)) shell.mcast = str(raw.mcast);
         if (!shell.id) missingIds.push(shells.length);
         shells.push(shell);
     });
@@ -281,6 +283,7 @@ function toYamlShell(shell: Shell): Record<string, unknown> {
     if (shell.active === false) out["active"] = false;
     if (shell.number) out["number"] = shell.number;
     if (shell.icon) out["icon"] = shell.icon;
+    if (shell.mcast) out["mcast"] = shell.mcast;
     out["sources"] = shell.sources.map((s) => {
         const src: Record<string, unknown> = {};
         if (s.lineup) src["lineup"] = s.lineup;
