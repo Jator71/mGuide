@@ -12,5 +12,5 @@ export const guidePage = guide as unknown as string;
 
 import favicon from "./favicon.svg" with { type: "text" };
 
-/** The mXML app icon (navy background): the browser tab icon and the logo in the page headers. */
+/** The mGuide app icon (navy background): the browser tab icon and the logo in the page headers. */
 export const faviconSvg = favicon;

@@ -92,7 +92,7 @@ export interface XmltvOptions {
     nextpvr: boolean;
     stationid: boolean;
     sortname: boolean;
-    /** Channel IDs listed before all others, in this order (mXML shells). */
+    /** Channel IDs listed before all others, in this order (mGuide shells). */
     firstChannels?: string[];
 }
 

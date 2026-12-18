@@ -1,5 +1,13 @@
 # Changelog
 
+# mGuide v0.2.0 (2026-12-18)
+
+- mXML is now **mGuide** (GitHub repo Jator71/mGuide). New wordmark logos in branding/ (same TV icon).
+- The web admin and the guide files (/xmltv/...) now use port **3322** (was 7171), the only port mGuide opens. Docker: `3322:3322`, service and
+  container `mguide`, image `mguide:local`.
+- Exports are named mguide-settings-*.json / mguide-shells-*.yml. Settings and shells exported from mXML still import.
+- Theme and folded-section choices are stored under new browser keys (mguide-*), so set them once again.
+
 # mXML v0.1.25 (2026-12-18)
 
 - Each open shell has Add source, Save shells and Delete this shell side by side. Its Save saves every shell

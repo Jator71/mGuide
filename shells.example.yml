@@ -5,7 +5,7 @@
 # The channels a shell takes from your lineups are left out of guide.xml, so you
 # don't get the same channel twice.
 #
-# id       Leave it out: mXML fills it in on the first build (Gracenote station ID
+# id       Leave it out: mGuide fills it in on the first build (Gracenote station ID
 #          if known, else the name, e.g. bbc_adventure) and never changes it, so
 #          Plex/Jellyfin/Channels/Dispatcharr mappings keep working.
 # gracenote  Optional Gracenote station ID; used for the id when it is first set.

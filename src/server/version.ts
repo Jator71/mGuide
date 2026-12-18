@@ -1,8 +1,8 @@
-/** mXML release version. Bump this for every release; the admin page shows it and compares it with GitHub. */
-export const MXML_VERSION = "0.1.26";
+/** mGuide release version. Bump this for every release; the admin page shows it and compares it with GitHub. */
+export const MGUIDE_VERSION = "0.2.0";
 
-export const repoUrl = "https://github.com/Jator71/mXML";
-const repoPath = "Jator71/mXML";
+export const repoUrl = "https://github.com/Jator71/mGuide";
+const repoPath = "Jator71/mGuide";
 
 /** Compare two dotted versions ("v0.1.3", "0.1.10"). Returns >0 when a is newer than b. */
 export function compareVersions(a: string, b: string): number {
@@ -22,9 +22,9 @@ export function compareVersions(a: string, b: string): number {
     return 0;
 }
 
-/** Pull MXML_VERSION out of a copy of this file. */
+/** Pull MGUIDE_VERSION out of a copy of this file. */
 export function versionFromSource(text: string): string | undefined {
-    return /MXML_VERSION\s*=\s*["']v?(\d+\.\d+\.\d+)["']/.exec(text)?.[1];
+    return /(?:MGUIDE|MXML)_VERSION\s*=\s*["']v?(\d+\.\d+\.\d+)["']/.exec(text)?.[1];
 }
 
 export interface UpdateInfo {
@@ -37,20 +37,20 @@ export interface UpdateInfo {
 }
 
 const checkEveryMs = 6 * 3600_000;
-let info: UpdateInfo = { current: MXML_VERSION, available: false, url: repoUrl };
+let info: UpdateInfo = { current: MGUIDE_VERSION, available: false, url: repoUrl };
 let lastCheck = 0;
 let inFlight: Promise<void> | undefined;
 
 async function fetchText(url: string): Promise<string | undefined> {
     const res = await fetch(url, {
-        headers: { "User-Agent": `mXML/${MXML_VERSION}`, Accept: "application/vnd.github+json, text/plain" },
+        headers: { "User-Agent": `mGuide/${MGUIDE_VERSION}`, Accept: "application/vnd.github+json, text/plain" },
         signal: AbortSignal.timeout(15_000),
     });
     return res.ok ? res.text() : undefined;
 }
 
 /**
- * Look for a newer mXML on GitHub: the latest release tag, and MXML_VERSION in src/server/version.ts on the
+ * Look for a newer mGuide on GitHub: the latest release tag, and MGUIDE_VERSION in src/server/version.ts on the
  * default branch (or UPDATE_CHECK_URL). Takes whichever is newest. UPDATE_CHECK=false turns it off.
  */
 async function check(): Promise<void> {
@@ -83,14 +83,14 @@ async function check(): Promise<void> {
     );
     const newest = found.sort((a, b) => compareVersions(b.version, a.version))[0];
     info = {
-        current: MXML_VERSION,
+        current: MGUIDE_VERSION,
         latest: newest?.version,
-        available: newest ? compareVersions(newest.version, MXML_VERSION) > 0 : false,
+        available: newest ? compareVersions(newest.version, MGUIDE_VERSION) > 0 : false,
         url: newest?.url ?? repoUrl,
         checkedAt: new Date().toISOString(),
         error: newest ? undefined : errors[0],
     };
-    if (info.available) console.log(`mXML v${info.latest} is available on GitHub (running v${MXML_VERSION}).`);
+    if (info.available) console.log(`mGuide v${info.latest} is available on GitHub (running v${MGUIDE_VERSION}).`);
 }
 
 /** Current update info; starts a background check when the last one is stale. Never blocks. */

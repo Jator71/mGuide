@@ -1,5 +1,5 @@
 /**
- * mXML web admin (built on zap2xml): lineups, channel picking, schedule, and the XMLTV files
+ * mGuide web admin (built on zap2xml): lineups, channel picking, schedule, and the XMLTV files
  * Dispatcharr (or any XMLTV client) downloads.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -35,7 +35,7 @@ import {
 } from "./store.js";
 import { adminPage, faviconSvg, guidePage } from "./ui.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
-import { MXML_VERSION, updateInfo } from "./version.js";
+import { MGUIDE_VERSION, updateInfo } from "./version.js";
 import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
 import { exportSettings, importSettings, importShells } from "./backup.js";
 import { deleteShell, saveXmltvFile, shellsFromXmltv } from "./xmlimport.js";
@@ -58,7 +58,7 @@ import {
     shellsFile,
 } from "./shellstore.js";
 
-const port = Number(process.env["PORT"] || 7171);
+const port = Number(process.env["PORT"] || 3322);
 const adminUser = process.env["ADMIN_USER"] || "admin";
 const adminPassword = process.env["ADMIN_PASSWORD"] || "";
 
@@ -160,7 +160,7 @@ function reachOf(id: string) {
 
 function publicState() {
     return {
-        version: MXML_VERSION,
+        version: MGUIDE_VERSION,
         update: updateInfo(),
         settings,
         choices: { refreshHours: refreshChoices, days: dayChoices, artwork: artworkChoices },
@@ -308,14 +308,14 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             });
         if (parts[1] === "settings")
             return download(
-                JSON.stringify(exportSettings(settings, MXML_VERSION), null, 2),
-                `mxml-settings-${day}.json`,
+                JSON.stringify(exportSettings(settings, MGUIDE_VERSION), null, 2),
+                `mguide-settings-${day}.json`,
                 "application/json; charset=utf-8",
             );
         if (parts[1] === "shells")
             return download(
                 existsSync(shellsFile) ? readFileSync(shellsFile, "utf-8") : serializeShells([]),
-                `mxml-shells-${day}.yml`,
+                `mguide-shells-${day}.yml`,
                 "text/yaml; charset=utf-8",
             );
     }
@@ -613,7 +613,7 @@ const server = Bun.serve({
         if (!authorized(req)) {
             return new Response("Login required", {
                 status: 401,
-                headers: { "WWW-Authenticate": 'Basic realm="mXML admin"' },
+                headers: { "WWW-Authenticate": 'Basic realm="mGuide admin"' },
             });
         }
 
@@ -637,6 +637,6 @@ const server = Bun.serve({
 });
 
 console.log(
-    `mXML v${MXML_VERSION} admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`,
+    `mGuide v${MGUIDE_VERSION} admin listening on http://0.0.0.0:${server.port} (data in ${outputDir.replace(/\/output$/, "")})`,
 );
 console.log(`Guide URL: http://<server-ip>:${server.port}/xmltv/${mergedName}.xml.gz`);
