@@ -263,6 +263,12 @@
             button.danger {
                 color: var(--bad);
             }
+            .shell-delete {
+                margin-top: 14px;
+                padding-top: 10px;
+                border-top: 1px solid var(--line);
+                align-items: center;
+            }
             button:disabled {
                 opacity: 0.5;
                 cursor: default;
@@ -618,6 +624,41 @@ docker compose up -d --build</pre
                     <span class="dirty hidden" id="shellsDirty">Unsaved changes</span>
                     <span class="status muted" id="shellsStatus"></span>
                 </div>
+                <details class="lineup" id="xmltvBox" style="margin-top: 14px">
+                    <summary>
+                        <span class="name">Create shells from an XMLTV guide</span>
+                        <span class="pill">.xml or .xml.gz</span>
+                    </summary>
+                    <div class="lineup-body">
+                        <div class="muted">
+                            Every channel in the guide becomes a shell, with its name, number, logo and ID taken from
+                            the file and the file as its source. A channel whose ID or name matches a shell you already
+                            have is added to that shell as another source instead (locked shells are left alone).
+                            Uploaded files are kept in your data folder's xmltv folder; upload the same file name again
+                            to update its guide data, or use a URL so each build downloads a fresh copy.
+                        </div>
+                        <div class="row" style="margin-top: 10px">
+                            <label
+                                >XMLTV file <input type="file" id="xmltvFile" accept=".xml,.gz,.xmltv,text/xml"
+                            /></label>
+                            <label
+                                >or XMLTV URL <input id="xmltvUrl" size="40" placeholder="https://…/epg.xml.gz"
+                            /></label>
+                        </div>
+                        <div class="row" style="margin-top: 8px">
+                            <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
+                                ><input type="checkbox" id="xmltvActive" checked /> New shells active (in the
+                                guide)</label
+                            >
+                            <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
+                                ><input type="checkbox" id="xmltvSkipEmpty" checked /> Skip channels with no
+                                programmes</label
+                            >
+                            <button id="xmltvImport">Create shells</button>
+                            <span class="status muted" id="xmltvStatus"></span>
+                        </div>
+                    </div>
+                </details>
                 <details class="lineup" id="suggestBox" style="margin-top: 14px">
                     <summary>
                         <span class="name">Suggested shells</span>
@@ -1611,13 +1652,13 @@ docker compose up -d --build</pre
                             drawShells();
                             $$open(shellUi.list.indexOf(shell));
                         });
-                        const del = el("button", { textContent: "Delete shell", disabled: locked });
-                        del.addEventListener("click", () => {
-                            if (!confirmDelete(shell)) return;
-                            shellUi.list.splice(si, 1);
-                            shellsDirty(true);
-                            drawShells();
+                        const del = el("button", {
+                            className: "danger",
+                            textContent: "Delete this shell",
+                            disabled: locked,
+                            title: locked ? "Unlock the shell to delete it" : "Deletes the shell right away",
                         });
+                        del.addEventListener("click", () => deleteShellNow(shell, del));
 
                         const tbody = el("tbody");
                         (shell.sources || []).forEach((src, i) => tbody.append(sourceRow(shell, src, i, locked)));
@@ -1666,7 +1707,6 @@ docker compose up -d --build</pre
                                     active,
                                     " Active",
                                 ),
-                                del,
                             ),
                             el(
                                 "div",
@@ -1694,6 +1734,17 @@ docker compose up -d --build</pre
                                 ),
                             ),
                             el("div", { className: "row", style: "margin-top: 8px" }, addSrc),
+                            el(
+                                "div",
+                                { className: "row shell-delete" },
+                                del,
+                                el("span", {
+                                    className: "muted",
+                                    textContent: locked
+                                        ? "Locked shells can't be deleted. Untick Locked first."
+                                        : "Removes it from the guide and from shells.yml now (no Save needed).",
+                                }),
+                            ),
                         );
                     };
                     const details = el("details", { className: "lineup shell shell-" + shellHealth(shell) }, summary);
@@ -1720,8 +1771,36 @@ docker compose up -d --build</pre
                 const d = $(`#shells details[data-index="${si}"]`);
                 if (d) d.open = true;
             }
-            function confirmDelete(shell) {
-                return window.confirm(`Delete the shell "${shell.name}"? Its ID is lost and can't be reused.`);
+            // Deletes one shell straight away. Other shells' unsaved edits stay as they are on the page.
+            async function deleteShellNow(shell, button) {
+                const label = shell.name || "(new shell)";
+                if (!window.confirm(`Delete the shell "${label}"? Its ID is lost and can't be reused.`)) return;
+                const at = shellUi.list.indexOf(shell);
+                if (at < 0) return;
+                const saved = (shellUi.data?.shells || []).some((s) =>
+                    shell.id ? s.id === shell.id : !s.id && s.name === shell.name,
+                );
+                if (saved) {
+                    button.disabled = true;
+                    try {
+                        const data = await api("shells", {
+                            method: "DELETE",
+                            body: { id: shell.id || undefined, name: shell.name },
+                        });
+                        shellUi.data = { ...shellUi.data, ...data, shells: data.shells };
+                    } catch (err) {
+                        button.disabled = false;
+                        shellsStatus("Not deleted: " + err.message, "bad");
+                        return;
+                    }
+                }
+                shellUi.list.splice(at, 1);
+                // Keep the right shells open: everything after the deleted one moved up one place.
+                shellUi.open = new Set(
+                    [...(shellUi.open || [])].filter((i) => i !== at).map((i) => (i > at ? i - 1 : i)),
+                );
+                drawShells();
+                shellsStatus(`Deleted ${label}.`, "ok");
             }
             function sourceRow(shell, src, i, locked) {
                 const kind = sourceKind(src);
@@ -2102,6 +2181,51 @@ docker compose up -d --build</pre
                     await loadSuggestions();
                 } catch (err) {
                     $("#m3uStatus").textContent = "Import failed: " + err.message;
+                }
+            });
+            $("#xmltvImport").addEventListener("click", async () => {
+                const file = $("#xmltvFile").files?.[0];
+                const url = $("#xmltvUrl").value.trim();
+                const status = $("#xmltvStatus");
+                if (!file && !url) {
+                    status.className = "status bad";
+                    status.textContent = "Choose an XMLTV file or enter its URL.";
+                    return;
+                }
+                if (
+                    shellUi.dirty &&
+                    !confirm("You have unsaved shell changes. Creating shells reloads the list and drops them. Go on?")
+                )
+                    return;
+                const q = new URLSearchParams({
+                    active: $("#xmltvActive").checked ? "1" : "0",
+                    skipEmpty: $("#xmltvSkipEmpty").checked ? "1" : "0",
+                });
+                status.className = "status muted";
+                status.textContent = file ? `Uploading ${file.name}…` : "Downloading…";
+                try {
+                    if (file) q.set("name", file.name);
+                    const res = await fetch("/api/shells/xmltv?" + q, {
+                        method: "POST",
+                        headers: file
+                            ? { "Content-Type": "application/octet-stream" }
+                            : { "Content-Type": "application/json" },
+                        body: file ? file : JSON.stringify({ url }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || res.statusText);
+                    setShellData(data);
+                    status.className = "status ok";
+                    status.textContent =
+                        `${data.channels} channel(s) in the guide: ${data.created} new shell(s), ` +
+                        `${data.linked} added to existing shells` +
+                        (data.skipped.length ? `, ${data.skipped.length} skipped` : "") +
+                        ". Build the guide to fill them.";
+                    status.title = data.skipped.join("\n");
+                    $("#xmltvFile").value = "";
+                } catch (err) {
+                    status.className = "status bad";
+                    status.textContent = "Import failed: " + err.message;
                 }
             });
             refreshState().then(refreshShellScores);
