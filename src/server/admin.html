@@ -263,11 +263,85 @@
             button.danger {
                 color: var(--bad);
             }
-            .shell-delete {
+            .shell-actions {
                 margin-top: 14px;
                 padding-top: 10px;
                 border-top: 1px solid var(--line);
                 align-items: center;
+            }
+            .switch-row {
+                flex-direction: row;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .url-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            a.url {
+                color: var(--accent);
+                word-break: break-all;
+            }
+            .copy-btn {
+                padding: 2px 10px;
+                font-size: 15px;
+            }
+            .copy-btn.copied {
+                color: var(--ok);
+                border-color: var(--ok);
+            }
+            details.files-box {
+                margin-top: 12px;
+            }
+            details.files-box > summary {
+                cursor: pointer;
+                color: var(--muted);
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                list-style: none;
+            }
+            details.files-box > summary::-webkit-details-marker {
+                display: none;
+            }
+            details.files-box > summary::before {
+                content: "▸";
+            }
+            details.files-box[open] > summary::before {
+                content: "▾";
+            }
+            .legend {
+                margin-left: auto;
+                font-size: 14px;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+            }
+            .swatch {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                border-radius: 3px;
+                margin-left: 6px;
+            }
+            .swatch-ok {
+                background: var(--ok);
+            }
+            .swatch-warn {
+                background: #eab308;
+            }
+            .swatch-bad {
+                background: var(--bad);
+            }
+            .swatch-off {
+                background: color-mix(in srgb, var(--muted) 55%, var(--card));
+            }
+            a.link {
+                color: var(--accent);
             }
             button:disabled {
                 opacity: 0.5;
@@ -324,8 +398,8 @@
                 content: "▸";
                 color: var(--muted);
             }
-            /* Shell status bar: green = all sources found, yellow = a source has no match, red = no source has guide
-               data, grey = inactive. */
+            /* Shell status bar, from the guide data its sources had at the last build: green = 5 hours or more,
+               yellow = under 5 hours, red = none (or no source), grey = inactive. */
             details.shell {
                 border-left: 4px solid var(--ok);
                 background: color-mix(in srgb, var(--ok) 7%, var(--card));
@@ -476,12 +550,19 @@ docker compose up -d --build</pre
                 <h2>Guide files</h2>
                 <div class="grid2">
                     <div>
-                        <div class="muted" style="margin-bottom: 6px">
-                            Use this in Dispatcharr (EPG source, XMLTV URL):
+                        <div class="muted" style="margin-bottom: 6px">Compressed Guide:</div>
+                        <div class="url-row">
+                            <code class="url" id="mainUrl"></code>
+                            <button class="copy-btn" type="button" data-copy="mainUrl" title="Copy this link">
+                                Copy
+                            </button>
                         </div>
-                        <code class="url" id="mainUrl"></code>
-                        <div style="margin-top: 6px">
-                            <span class="muted">Uncompressed:</span> <a id="mainUrlXml" href="#"></a>
+                        <div class="muted" style="margin: 10px 0 6px">Uncompressed Guide:</div>
+                        <div class="url-row">
+                            <a class="url" id="mainUrlXml" href="#"></a>
+                            <button class="copy-btn" type="button" data-copy="mainUrlXml" title="Copy this link">
+                                Copy
+                            </button>
                         </div>
                     </div>
                     <div>
@@ -500,7 +581,85 @@ docker compose up -d --build</pre
                         </div>
                     </div>
                 </div>
-                <div id="fileList" class="muted" style="margin-top: 12px; font-size: 15px"></div>
+                <details class="files-box" id="filesBox">
+                    <summary>Files <span class="pill" id="filesCount"></span></summary>
+                    <div id="fileList" class="muted" style="margin-top: 8px; font-size: 15px"></div>
+                </details>
+            </section>
+
+            <section class="card fold" data-fold="addlineup">
+                <h2>Add a lineup</h2>
+                <div class="row">
+                    <label
+                        >Source
+                        <select id="newSource">
+                            <option value="gracenote">Gracenote (cable, satellite, antenna)</option>
+                            <option value="plex">Plex free channels</option>
+                            <option value="pluto">Pluto TV</option>
+                            <option value="stirr">Stirr</option>
+                            <option value="lg">LG Channels</option>
+                            <option value="tcl">TCL TV+</option>
+                            <option value="xumo">Xumo Play</option>
+                            <option value="samsung">Samsung TV Plus</option>
+                            <option value="localnow">Local Now</option>
+                            <option value="rakuten">Rakuten TV</option>
+                            <option value="xmltv">XMLTV guide (URL or file)</option>
+                        </select>
+                    </label>
+                    <label>Name <input id="newName" placeholder="e.g. DirecTV channels" /></label>
+                </div>
+                <div id="urlFields" class="hidden" style="margin-top: 12px">
+                    <div class="row">
+                        <label
+                            >XMLTV URL (.xml or .xml.gz)
+                            <input id="newUrl" size="50" placeholder="https://example.com/epg.xml.gz"
+                        /></label>
+                        <label
+                            >or XMLTV file <input type="file" id="newXmlFile" accept=".xml,.gz,.xmltv,text/xml"
+                        /></label>
+                    </div>
+                    <div class="row" style="margin-top: 10px">
+                        <label
+                            class="switch-row"
+                            title="Every channel in the guide becomes an XML shell fed by this lineup"
+                            ><input type="checkbox" id="newAsShells" /> Also make every channel a shell</label
+                        >
+                        <label class="switch-row shell-opt hidden"
+                            ><input type="checkbox" id="newShellsActive" checked /> New shells active (in the
+                            guide)</label
+                        >
+                        <label class="switch-row shell-opt hidden"
+                            ><input type="checkbox" id="newShellsSkipEmpty" checked /> Skip channels with no
+                            programmes</label
+                        >
+                    </div>
+                    <div class="muted" style="font-size: 15px; margin-top: 6px">
+                        Uploaded files are kept in your data folder's xmltv folder; upload the same file name again to
+                        update its guide data, or use a URL so each build downloads a fresh copy. With shells on, each
+                        shell gets its name, number, logo and ID from the file, and this lineup's channel as its source.
+                        A channel whose ID or name matches a shell you already have is added to that shell as another
+                        source instead (locked shells are left alone).
+                    </div>
+                </div>
+                <div id="gracenoteFields" style="margin-top: 12px">
+                    <div class="row">
+                        <label>Country <input id="newCountry" value="USA" size="5" /></label>
+                        <label>ZIP / postal code <input id="newZip" size="8" /></label>
+                        <button id="findLineups" style="align-self: end">Find lineups for this ZIP</button>
+                    </div>
+                    <div id="providers" class="providers"></div>
+                    <div class="row" style="margin-top: 10px">
+                        <label>Lineup ID <input id="newLineupId" placeholder="USA-DITV-DEFAULT" size="22" /></label>
+                        <label>Headend ID <input id="newHeadendId" placeholder="(auto)" size="10" /></label>
+                        <label>Device <input id="newDevice" placeholder="(auto)" size="4" /></label>
+                    </div>
+                    <div class="muted" style="font-size: 15px; margin-top: 6px">
+                        For antenna (OTA) channels, pick the "Antenna" row or use lineup ID USA-OTA plus your ZIP.
+                    </div>
+                </div>
+                <div class="row" style="margin-top: 12px">
+                    <button class="primary" id="addLineup">Add lineup</button><span id="addMsg" class="bad"></span>
+                </div>
             </section>
 
             <section class="card">
@@ -617,6 +776,25 @@ docker compose up -d --build</pre
                     channels they use in the guide. Lock a shell once you've checked it, so it can't be changed by
                     accident.
                 </div>
+                <div class="row pager" style="margin-top: 10px">
+                    <label class="switch-row"
+                        >Show
+                        <select id="shellPageSize">
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="all">All</option>
+                        </select>
+                        shells at a time</label
+                    >
+                    <button id="shellPrev" type="button">‹ Previous</button>
+                    <span class="muted" id="shellPageInfo"></span>
+                    <button id="shellNext" type="button">Next ›</button>
+                    <span class="legend muted">
+                        <span class="swatch swatch-ok"></span>5 h or more of guide
+                        <span class="swatch swatch-warn"></span>under 5 h <span class="swatch swatch-bad"></span>none
+                        (or no source) <span class="swatch swatch-off"></span>inactive
+                    </span>
+                </div>
                 <div id="shells" style="margin-top: 10px"></div>
                 <div class="row" style="margin-top: 10px">
                     <button id="addShell">Add shell</button>
@@ -624,41 +802,26 @@ docker compose up -d --build</pre
                     <span class="dirty hidden" id="shellsDirty">Unsaved changes</span>
                     <span class="status muted" id="shellsStatus"></span>
                 </div>
-                <details class="lineup" id="xmltvBox" style="margin-top: 14px">
-                    <summary>
-                        <span class="name">Create shells from an XMLTV guide</span>
-                        <span class="pill">.xml or .xml.gz</span>
-                    </summary>
-                    <div class="lineup-body">
-                        <div class="muted">
-                            Every channel in the guide becomes a shell, with its name, number, logo and ID taken from
-                            the file and the file as its source. A channel whose ID or name matches a shell you already
-                            have is added to that shell as another source instead (locked shells are left alone).
-                            Uploaded files are kept in your data folder's xmltv folder; upload the same file name again
-                            to update its guide data, or use a URL so each build downloads a fresh copy.
-                        </div>
-                        <div class="row" style="margin-top: 10px">
-                            <label
-                                >XMLTV file <input type="file" id="xmltvFile" accept=".xml,.gz,.xmltv,text/xml"
-                            /></label>
-                            <label
-                                >or XMLTV URL <input id="xmltvUrl" size="40" placeholder="https://…/epg.xml.gz"
-                            /></label>
-                        </div>
-                        <div class="row" style="margin-top: 8px">
-                            <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
-                                ><input type="checkbox" id="xmltvActive" checked /> New shells active (in the
-                                guide)</label
-                            >
-                            <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
-                                ><input type="checkbox" id="xmltvSkipEmpty" checked /> Skip channels with no
-                                programmes</label
-                            >
-                            <button id="xmltvImport">Create shells</button>
-                            <span class="status muted" id="xmltvStatus"></span>
+                <div style="margin-top: 12px">
+                    <a href="#" id="unshelledLink" class="link">Show ticked channels that aren't in a shell</a>
+                    <div id="unshelledBox" class="hidden" style="margin-top: 8px">
+                        <div class="muted" id="unshelledInfo" style="font-size: 15px"></div>
+                        <div class="tablewrap" style="margin-top: 6px">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th></th>
+                                        <th>Channel</th>
+                                        <th>Number</th>
+                                        <th>Gracenote ID</th>
+                                        <th>Lineup</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="unshelledBody"></tbody>
+                            </table>
                         </div>
                     </div>
-                </details>
+                </div>
                 <details class="lineup" id="suggestBox" style="margin-top: 14px">
                     <summary>
                         <span class="name">Suggested shells</span>
@@ -709,54 +872,6 @@ docker compose up -d --build</pre
                         </div>
                     </div>
                 </details>
-            </section>
-
-            <section class="card">
-                <h2>Add a lineup</h2>
-                <div class="row">
-                    <label
-                        >Source
-                        <select id="newSource">
-                            <option value="gracenote">Gracenote (cable, satellite, antenna)</option>
-                            <option value="plex">Plex free channels</option>
-                            <option value="pluto">Pluto TV</option>
-                            <option value="stirr">Stirr</option>
-                            <option value="lg">LG Channels</option>
-                            <option value="tcl">TCL TV+</option>
-                            <option value="xumo">Xumo Play</option>
-                            <option value="samsung">Samsung TV Plus</option>
-                            <option value="localnow">Local Now</option>
-                            <option value="rakuten">Rakuten TV</option>
-                            <option value="xmltv">Other XMLTV URL</option>
-                        </select>
-                    </label>
-                    <label>Name <input id="newName" placeholder="e.g. DirecTV channels" /></label>
-                </div>
-                <div id="urlFields" class="hidden" style="margin-top: 12px">
-                    <label
-                        >XMLTV URL (.xml or .xml.gz)
-                        <input id="newUrl" size="70" placeholder="https://example.com/epg.xml.gz"
-                    /></label>
-                </div>
-                <div id="gracenoteFields" style="margin-top: 12px">
-                    <div class="row">
-                        <label>Country <input id="newCountry" value="USA" size="5" /></label>
-                        <label>ZIP / postal code <input id="newZip" size="8" /></label>
-                        <button id="findLineups" style="align-self: end">Find lineups for this ZIP</button>
-                    </div>
-                    <div id="providers" class="providers"></div>
-                    <div class="row" style="margin-top: 10px">
-                        <label>Lineup ID <input id="newLineupId" placeholder="USA-DITV-DEFAULT" size="22" /></label>
-                        <label>Headend ID <input id="newHeadendId" placeholder="(auto)" size="10" /></label>
-                        <label>Device <input id="newDevice" placeholder="(auto)" size="4" /></label>
-                    </div>
-                    <div class="muted" style="font-size: 15px; margin-top: 6px">
-                        For antenna (OTA) channels, pick the "Antenna" row or use lineup ID USA-OTA plus your ZIP.
-                    </div>
-                </div>
-                <div class="row" style="margin-top: 12px">
-                    <button class="primary" id="addLineup">Add lineup</button><span id="addMsg" class="bad"></span>
-                </div>
             </section>
 
             <section class="card">
@@ -892,6 +1007,49 @@ docker compose up -d --build</pre
                 if (!$("#updatePop").hidden && !event.target.closest("#updatePop")) $("#updatePop").hidden = true;
             });
 
+            // Copy a guide link. navigator.clipboard only works on https or localhost, so a LAN address
+            // (http://192.168.x.x:7171) falls back to the older select-and-copy way.
+            async function copyText(text) {
+                try {
+                    if (navigator.clipboard && window.isSecureContext) {
+                        await navigator.clipboard.writeText(text);
+                        return true;
+                    }
+                } catch {
+                    // fall through
+                }
+                const area = el("textarea", { value: text });
+                area.style.cssText = "position: fixed; top: -1000px; opacity: 0";
+                document.body.append(area);
+                area.select();
+                let ok = false;
+                try {
+                    ok = document.execCommand("copy");
+                } catch {
+                    ok = false;
+                }
+                area.remove();
+                return ok;
+            }
+            document.querySelectorAll("[data-copy]").forEach((button) =>
+                button.addEventListener("click", async () => {
+                    const text = $("#" + button.dataset.copy).textContent.trim();
+                    if (!text) return;
+                    const ok = await copyText(text);
+                    button.textContent = ok ? "Copied" : "Copy failed";
+                    button.classList.toggle("copied", ok);
+                    setTimeout(() => {
+                        button.textContent = "Copy";
+                        button.classList.remove("copied");
+                    }, 1500);
+                }),
+            );
+            // The Files list stays folded to its count unless opened (remembered in this browser).
+            $("#filesBox").open = localStorage.getItem("mxml-fold-files") === "open";
+            $("#filesBox").addEventListener("toggle", () =>
+                localStorage.setItem("mxml-fold-files", $("#filesBox").open ? "open" : "closed"),
+            );
+
             function renderState(next) {
                 state = next;
                 if (state.sources) sourceLabel = state.sources;
@@ -921,7 +1079,9 @@ docker compose up -d --build</pre
 
                 const files = state.files;
                 const fileList = $("#fileList");
-                fileList.replaceChildren(files.length ? "Files: " : "No guide files yet.");
+                const guides = files.filter((f) => f.name.endsWith(".xml")).length;
+                $("#filesCount").textContent = files.length ? `${guides} guide${guides === 1 ? "" : "s"}` : "none yet";
+                fileList.replaceChildren(files.length ? "" : "No guide files yet.");
                 files.forEach((f, i) => {
                     fileList.append(
                         el("a", { href: `/xmltv/${f.name}`, textContent: f.name }),
@@ -1472,12 +1632,10 @@ docker compose up -d --build</pre
             $("#addLineup").addEventListener("click", async () => {
                 const source = $("#newSource").value;
                 const body = { source, name: $("#newName").value };
+                $("#addMsg").className = "bad";
                 if (source === "xmltv") {
-                    body.url = $("#newUrl").value.trim();
-                    if (!/^https?:\/\//.test(body.url)) {
-                        $("#addMsg").textContent = "Enter the XMLTV file's http(s) URL.";
-                        return;
-                    }
+                    await addXmltvLineup();
+                    return;
                 }
                 if (source === "gracenote") {
                     Object.assign(body, {
@@ -1510,15 +1668,79 @@ docker compose up -d --build</pre
                 }
             });
 
+            // An XMLTV guide (URL or uploaded file) as a lineup, optionally turning every channel into a shell.
+            async function addXmltvLineup() {
+                const file = $("#newXmlFile").files?.[0];
+                const url = $("#newUrl").value.trim();
+                const asShells = $("#newAsShells").checked;
+                const msg = $("#addMsg");
+                msg.className = "bad";
+                if (!file && !/^https?:\/\//.test(url)) {
+                    msg.textContent = "Enter the XMLTV file's http(s) URL, or choose a file.";
+                    return;
+                }
+                if (
+                    asShells &&
+                    shellUi.dirty &&
+                    !confirm("You have unsaved shell changes. Making shells reloads the list and drops them. Go on?")
+                )
+                    return;
+                const q = new URLSearchParams({
+                    name: $("#newName").value.trim(),
+                    shells: asShells ? "1" : "0",
+                    active: $("#newShellsActive").checked ? "1" : "0",
+                    skipEmpty: $("#newShellsSkipEmpty").checked ? "1" : "0",
+                });
+                if (file) q.set("file", file.name);
+                msg.className = "muted";
+                msg.textContent = file ? `Uploading ${file.name}…` : "Downloading…";
+                try {
+                    const res = await fetch("/api/lineups/xmltv?" + q, {
+                        method: "POST",
+                        headers: file
+                            ? { "Content-Type": "application/octet-stream" }
+                            : { "Content-Type": "application/json" },
+                        body: file ? file : JSON.stringify({ url }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || res.statusText);
+                    renderState(data);
+                    masterInvalidate();
+                    const r = data.shellsResult;
+                    if (r && data.shellsData) setShellData(data.shellsData);
+                    msg.className = "ok";
+                    msg.textContent =
+                        `Added lineup "${data.lineup.name}".` +
+                        (r
+                            ? ` ${r.created} new shell(s), ${r.linked} added to existing shells` +
+                              (r.skipped.length ? `, ${r.skipped.length} skipped` : "") +
+                              ". Build the guide to fill them."
+                            : " Open it under Lineups to tick channels.");
+                    msg.title = r ? r.skipped.join("\n") : "";
+                    for (const id of ["newName", "newUrl", "newXmlFile"]) $("#" + id).value = "";
+                } catch (err) {
+                    msg.className = "bad";
+                    msg.textContent = err.message;
+                }
+            }
+            $("#newAsShells").addEventListener("change", () =>
+                document
+                    .querySelectorAll(".shell-opt")
+                    .forEach((n) => n.classList.toggle("hidden", !$("#newAsShells").checked)),
+            );
+
             // ---------- XML shells ----------
             const shellUi = { data: null, list: [], dirty: false };
             const shellsDirty = (value) => {
                 shellUi.dirty = value;
                 $("#shellsDirty").classList.toggle("hidden", !value);
             };
+            // Status text goes under the list and next to the Save button of any open shell.
             const shellsStatus = (text, cls = "muted") => {
-                $("#shellsStatus").textContent = text;
-                $("#shellsStatus").className = "status " + cls;
+                for (const node of document.querySelectorAll("#shellsStatus, .shell-save-status")) {
+                    node.textContent = text;
+                    node.className = (node.id ? "" : "shell-save-status ") + "status " + cls;
+                }
             };
             function sourceKind(src) {
                 return src.url !== undefined ? "url" : src.file !== undefined ? "file" : "lineup";
@@ -1546,18 +1768,61 @@ docker compose up -d --build</pre
                     (s.cached ? " · last good copy" : "");
                 return el("span", { className: s.used ? "ok" : "muted", textContent: text });
             }
-            // Status bar colour for a shell, from its last build: off (inactive), bad (no source had guide data),
-            // warn (some source wasn't found or had nothing), ok (every source matched). Not built yet counts as ok.
+            // Status bar colour for a shell: off (inactive), else by the hours of guide data its best source had at
+            // the last build, less the time since: bad (none, or no source at all), warn (under 5 h), ok (5 h+).
+            function shellGuideHours(shell) {
+                const result = (shellUi.data?.results || []).find((r) => r.id && r.id === shell.id);
+                if (!result || result.error || !result.programmes) return 0;
+                const best = Math.max(
+                    0,
+                    ...(result.sources || []).filter((x) => !x.error || x.cached).map((x) => x.hours ?? 0),
+                );
+                const end = state?.status?.lastEnd;
+                const since = end ? Math.max(0, (Date.now() - Date.parse(end)) / 3600_000) : 0;
+                return Math.max(0, best - since);
+            }
             function shellHealth(shell) {
                 if (shell.active === false) return "off";
-                const result = (shellUi.data?.results || []).find((r) => r.id && r.id === shell.id);
-                if (!result) return "ok";
-                const sources = result.sources || [];
-                const hasData = (x) => (!x.error || x.cached) && (x.hours ?? 0) > 0;
-                if (result.error || !result.programmes || !sources.some(hasData)) return "bad";
-                if (sources.some((x) => !hasData(x))) return "warn";
-                return "ok";
+                if (!(shell.sources || []).length) return "bad";
+                const hours = shellGuideHours(shell);
+                if (hours <= 0) return "bad";
+                return hours < 5 ? "warn" : "ok";
             }
+            // Paging: 25, 50 or all shells at a time (remembered in this browser). Shell indexes stay global.
+            const shellPage = { size: localStorage.getItem("mxml-shell-page") || "25", page: 0 };
+            $("#shellPageSize").value = shellPage.size;
+            function pageRange() {
+                const n = shellUi.list.length;
+                if (shellPage.size === "all") return [0, n];
+                const size = Number(shellPage.size) || 25;
+                const pages = Math.max(1, Math.ceil(n / size));
+                shellPage.page = Math.min(Math.max(0, shellPage.page), pages - 1);
+                return [shellPage.page * size, Math.min(n, (shellPage.page + 1) * size)];
+            }
+            function drawPager() {
+                const n = shellUi.list.length;
+                const [from, to] = pageRange();
+                const paged = shellPage.size !== "all" && n > Number(shellPage.size);
+                $("#shellPrev").hidden = !paged;
+                $("#shellNext").hidden = !paged;
+                $("#shellPrev").disabled = from === 0;
+                $("#shellNext").disabled = to >= n;
+                $("#shellPageInfo").textContent = n ? `${from + 1}–${to} of ${n}` : "";
+            }
+            $("#shellPageSize").addEventListener("change", () => {
+                shellPage.size = $("#shellPageSize").value;
+                localStorage.setItem("mxml-shell-page", shellPage.size);
+                shellPage.page = 0;
+                drawShells();
+            });
+            $("#shellPrev").addEventListener("click", () => {
+                shellPage.page--;
+                drawShells();
+            });
+            $("#shellNext").addEventListener("click", () => {
+                shellPage.page++;
+                drawShells();
+            });
             function drawShells() {
                 const box = $("#shells");
                 const n = shellUi.list.length;
@@ -1565,7 +1830,10 @@ docker compose up -d --build</pre
                 box.replaceChildren();
                 if (!shellUi.list.length)
                     box.append(el("p", { className: "muted", textContent: "No shells yet. Add one below." }));
+                const [from, to] = pageRange();
+                drawPager();
                 shellUi.list.forEach((shell, si) => {
+                    if (si < from || si >= to) return;
                     const locked = Boolean(shell.locked);
                     const change = (fn) => (event) => {
                         fn(event.target);
@@ -1664,6 +1932,13 @@ docker compose up -d --build</pre
                             title: locked ? "Unlock the shell to delete it" : "Deletes the shell right away",
                         });
                         del.addEventListener("click", () => deleteShellNow(shell, del));
+                        // Saves every shell (same as Save shells below the list) and keeps this one open.
+                        const save = el("button", {
+                            className: "primary",
+                            textContent: "Save shells",
+                            title: "Saves all shell changes, same as the Save shells button under the list",
+                        });
+                        save.addEventListener("click", () => saveAllShells(shell));
 
                         const tbody = el("tbody");
                         (shell.sources || []).forEach((src, i) => tbody.append(sourceRow(shell, src, i, locked)));
@@ -1738,16 +2013,16 @@ docker compose up -d --build</pre
                                     tbody,
                                 ),
                             ),
-                            el("div", { className: "row", style: "margin-top: 8px" }, addSrc),
                             el(
                                 "div",
-                                { className: "row shell-delete" },
+                                { className: "row shell-actions" },
+                                addSrc,
+                                save,
                                 del,
+                                // Starts with the current status, so it shows right after a Save from this shell.
                                 el("span", {
-                                    className: "muted",
-                                    textContent: locked
-                                        ? "Locked shells can't be deleted. Untick Locked first."
-                                        : "Removes it from the guide and from shells.yml now (no Save needed).",
+                                    className: "shell-save-status " + $("#shellsStatus").className,
+                                    textContent: $("#shellsStatus").textContent,
                                 }),
                             ),
                         );
@@ -1773,7 +2048,14 @@ docker compose up -d --build</pre
                 });
             }
             function $$open(si) {
-                const d = $(`#shells details[data-index="${si}"]`);
+                let d = $(`#shells details[data-index="${si}"]`);
+                if (!d && si >= 0 && shellPage.size !== "all") {
+                    // On another page: go to it.
+                    shellPage.page = Math.floor(si / (Number(shellPage.size) || 25));
+                    drawShells();
+                    d = $(`#shells details[data-index="${si}"]`);
+                    d?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }
                 if (d) d.open = true;
             }
             // Deletes one shell straight away. Other shells' unsaved edits stay as they are on the page.
@@ -1967,6 +2249,7 @@ docker compose up -d --build</pre
                 shellUi.open = new Set();
                 shellsDirty(false);
                 drawShells();
+                if (!$("#unshelledBox").classList.contains("hidden")) drawUnshelled();
                 if (data.warnings?.length) shellsStatus(data.warnings.join("; "), "warn");
             }
             // Import / export
@@ -2025,7 +2308,9 @@ docker compose up -d --build</pre
                 drawShells();
                 $$open(shellUi.list.length - 1);
             });
-            $("#saveShells").addEventListener("click", async () => {
+            $("#saveShells").addEventListener("click", () => saveAllShells());
+            // Saves every shell. `keepOpen` is the shell whose Save button was used: it is opened again afterwards.
+            async function saveAllShells(keepOpen) {
                 const problems = [];
                 for (const shell of shellUi.list) {
                     // An inactive shell may be a placeholder: rows with no channel picked are dropped, not refused.
@@ -2047,14 +2332,20 @@ docker compose up -d --build</pre
                     shellsStatus("Not saved: " + problems.join("; "), "bad");
                     return;
                 }
+                const keepKey = keepOpen ? { id: keepOpen.newId || keepOpen.id, name: keepOpen.name } : undefined;
                 try {
                     setShellData(await api("shells", { method: "PUT", body: { shells: shellUi.list } }));
+                    if (keepKey) {
+                        let at = keepKey.id ? shellUi.list.findIndex((x) => x.id === keepKey.id) : -1;
+                        if (at < 0) at = shellUi.list.findIndex((x) => x.name === keepKey.name);
+                        if (at >= 0) $$open(at);
+                    }
                     if (!shellUi.data.warnings?.length)
                         shellsStatus("Saved. Build the guide to apply (new shells get their ID then).", "ok");
                 } catch (err) {
                     shellsStatus("Save failed: " + err.message, "bad");
                 }
-            });
+            }
             window.addEventListener("beforeunload", (event) => {
                 if (shellUi.dirty) event.preventDefault();
             });
@@ -2068,6 +2359,94 @@ docker compose up -d --build</pre
                     localStorage.setItem(key, folded ? "closed" : "open");
                 });
             }
+
+            // ---------- ticked channels that no shell uses ----------
+            function unshelledChannels() {
+                const used = new Map(); // lineup id -> Set of lower-case channel keys
+                for (const shell of shellUi.list)
+                    for (const src of shell.sources || []) {
+                        const lineup = src.lineup !== undefined ? lineupFor(src.lineup) : undefined;
+                        const key = (src.channel || "").trim().toLowerCase();
+                        if (!lineup || !key) continue;
+                        if (!used.has(lineup.id)) used.set(lineup.id, new Set());
+                        used.get(lineup.id).add(key);
+                    }
+                const rows = [];
+                const unloaded = [];
+                for (const lineup of shellUi.data?.lineups || []) {
+                    if (!lineup.enabled) continue;
+                    if (!lineup.channels?.length) {
+                        unloaded.push(lineup.name);
+                        continue;
+                    }
+                    const keys = used.get(lineup.id) || new Set();
+                    for (const r of lineup.channels) {
+                        if (!r.ticked) continue;
+                        const inShell = [r.id, r.name, r.number, r.key].some(
+                            (v) => v && keys.has(String(v).trim().toLowerCase()),
+                        );
+                        if (!inShell) rows.push({ ...r, lineup: lineup.name });
+                    }
+                }
+                rows.sort(
+                    (a, b) =>
+                        (Number(a.number) || 1e9) - (Number(b.number) || 1e9) ||
+                        (a.name || "").localeCompare(b.name || ""),
+                );
+                return { rows, unloaded };
+            }
+            function drawUnshelled() {
+                const { rows, unloaded } = unshelledChannels();
+                const body = $("#unshelledBody");
+                body.replaceChildren();
+                $("#unshelledInfo").textContent =
+                    `${rows.length} ticked channel${rows.length === 1 ? "" : "s"} not in any shell.` +
+                    (unloaded.length
+                        ? ` Channel lists not loaded yet for: ${unloaded.join(", ")} (open them under Lineups).`
+                        : "");
+                for (const r of rows) {
+                    const add = el("button", {
+                        textContent: "Make shell",
+                        title: "Adds a new shell with this channel",
+                    });
+                    add.addEventListener("click", () => {
+                        shellUi.list.push({
+                            name: r.name,
+                            ...(r.gracenoteId ? { gracenote: r.gracenoteId } : {}),
+                            ...(r.number ? { number: r.number } : {}),
+                            mode: "whole",
+                            locked: false,
+                            sources: [{ lineup: r.lineup, channel: r.id }],
+                        });
+                        shellsDirty(true);
+                        drawShells();
+                        drawUnshelled();
+                        $$open(shellUi.list.length - 1);
+                        shellsStatus(`Added ${r.name}. Check it, then Save shells.`, "ok");
+                    });
+                    body.append(
+                        el(
+                            "tr",
+                            {},
+                            el("td", {}, add),
+                            el("td", { textContent: r.name || r.id }),
+                            el("td", { textContent: r.number || "" }),
+                            el("td", { textContent: r.gracenoteId || "" }),
+                            el("td", { textContent: r.lineup }),
+                        ),
+                    );
+                }
+            }
+            $("#unshelledLink").addEventListener("click", (event) => {
+                event.preventDefault();
+                const box = $("#unshelledBox");
+                const show = box.classList.contains("hidden");
+                box.classList.toggle("hidden", !show);
+                $("#unshelledLink").textContent = show
+                    ? "Hide ticked channels that aren't in a shell"
+                    : "Show ticked channels that aren't in a shell";
+                if (show) drawUnshelled();
+            });
 
             // ---------- suggested shells ----------
             const suggest = { list: null };
@@ -2186,51 +2565,6 @@ docker compose up -d --build</pre
                     await loadSuggestions();
                 } catch (err) {
                     $("#m3uStatus").textContent = "Import failed: " + err.message;
-                }
-            });
-            $("#xmltvImport").addEventListener("click", async () => {
-                const file = $("#xmltvFile").files?.[0];
-                const url = $("#xmltvUrl").value.trim();
-                const status = $("#xmltvStatus");
-                if (!file && !url) {
-                    status.className = "status bad";
-                    status.textContent = "Choose an XMLTV file or enter its URL.";
-                    return;
-                }
-                if (
-                    shellUi.dirty &&
-                    !confirm("You have unsaved shell changes. Creating shells reloads the list and drops them. Go on?")
-                )
-                    return;
-                const q = new URLSearchParams({
-                    active: $("#xmltvActive").checked ? "1" : "0",
-                    skipEmpty: $("#xmltvSkipEmpty").checked ? "1" : "0",
-                });
-                status.className = "status muted";
-                status.textContent = file ? `Uploading ${file.name}…` : "Downloading…";
-                try {
-                    if (file) q.set("name", file.name);
-                    const res = await fetch("/api/shells/xmltv?" + q, {
-                        method: "POST",
-                        headers: file
-                            ? { "Content-Type": "application/octet-stream" }
-                            : { "Content-Type": "application/json" },
-                        body: file ? file : JSON.stringify({ url }),
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(data.error || res.statusText);
-                    setShellData(data);
-                    status.className = "status ok";
-                    status.textContent =
-                        `${data.channels} channel(s) in the guide: ${data.created} new shell(s), ` +
-                        `${data.linked} added to existing shells` +
-                        (data.skipped.length ? `, ${data.skipped.length} skipped` : "") +
-                        ". Build the guide to fill them.";
-                    status.title = data.skipped.join("\n");
-                    $("#xmltvFile").value = "";
-                } catch (err) {
-                    status.className = "status bad";
-                    status.textContent = "Import failed: " + err.message;
                 }
             });
             refreshState().then(refreshShellScores);

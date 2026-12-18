@@ -51,18 +51,19 @@ export function saveXmltvFile(name: string, xml: string): string {
 const sameSource = (a: ShellSource, b: ShellSource) =>
     (a.url ?? "") === (b.url ?? "") &&
     (a.file ?? "") === (b.file ?? "") &&
-    !a.lineup &&
+    (a.lineup ?? "").trim().toLowerCase() === (b.lineup ?? "").trim().toLowerCase() &&
     a.channel.toLowerCase() === b.channel.toLowerCase();
 
 /**
- * Adds the XMLTV file's channels to `existing`. A channel joins the shell with the same ID, else the same name
+ * Adds the XMLTV file's channels to `existing`. `where` is what each new source points at: the file or URL itself,
+ * or (when the guide was added as a lineup) that lineup's channel. A channel joins the shell with the same ID, else the same name
  * (ignoring HD/SD and punctuation), as one more source; locked shells are left alone. Every other channel gets
  * a new shell named, numbered and with the logo from the file. Its ID is the file's channel ID when that is a
  * valid, unused shell ID, so players that already map that ID keep working; otherwise it is set on the next build.
  */
 export function shellsFromXmltv(
     xml: string,
-    where: { file: string } | { url: string },
+    where: { file: string } | { url: string } | { lineup: string },
     existing: Shell[],
     options: XmltvShellOptions,
 ): XmltvShellResult {

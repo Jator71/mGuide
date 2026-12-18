@@ -8,6 +8,8 @@
  * All of them are turned into the Gracenote grid shape, so XMLTV building and
  * merging work unchanged.
  */
+import { existsSync, readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { gunzipSync, inflateSync } from "node:zlib";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
@@ -108,8 +110,16 @@ export function decodeBody(bytes: Uint8Array): string {
     return new TextDecoder().decode(gz ? gunzipSync(bytes) : bytes);
 }
 
+/** An XMLTV guide's bytes: downloaded for an http(s) URL, read from disk for a file path (an uploaded guide). */
+export async function readXmltvBytes(url: string): Promise<Uint8Array> {
+    if (/^https?:\/\//i.test(url)) return fetchBytes(url);
+    const path = url.replace(/^file:\/\//i, "");
+    if (!isAbsolute(path) || !existsSync(path)) throw new Error(`${url}: file not found`);
+    return new Uint8Array(readFileSync(path));
+}
+
 export async function fetchXmltvChannels(url: string, idPrefix?: string): Promise<FastChannel[]> {
-    const guide = parseGuide(decodeBody(await fetchBytes(url)));
+    const guide = parseGuide(decodeBody(await readXmltvBytes(url)));
     return guide.channels
         .filter((c) => !idPrefix || c.id.startsWith(idPrefix))
         .map((c) => ({

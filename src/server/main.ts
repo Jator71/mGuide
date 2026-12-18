@@ -39,7 +39,7 @@ import { MXML_VERSION, updateInfo } from "./version.js";
 import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
 import { exportSettings, importSettings, importShells } from "./backup.js";
 import { deleteShell, saveXmltvFile, shellsFromXmltv } from "./xmlimport.js";
-import { decodeBody, fetchBytes } from "../fast.js";
+import { clearFastCache, decodeBody, fetchBytes } from "../fast.js";
 import {
     loadShells,
     mergeShellEdits,
@@ -335,12 +335,14 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         );
         return json({ imported: m3u.length, filled, ...shellsState() });
     }
-    // Shells from an outside XMLTV guide: an uploaded file (saved in /data/xmltv) or a URL.
-    if (parts[0] === "shells" && parts[1] === "xmltv" && method === "POST") {
+    // Add an XMLTV guide as a lineup: an uploaded file (saved in /data/xmltv) or a URL. With shells=1 every
+    // channel in it also becomes a shell (or a source of the shell that already covers it), fed by the new lineup.
+    if (parts[0] === "lineups" && parts[1] === "xmltv" && method === "POST") {
         const q = url.searchParams;
+        const makeShells = q.get("shells") === "1";
         const options = { active: q.get("active") !== "0", skipEmpty: q.get("skipEmpty") !== "0" };
         let xml: string;
-        let where: { file: string } | { url: string };
+        let where: string;
         let fileName = "";
         if ((req.headers.get("content-type") ?? "").includes("application/json")) {
             const input = await body<{ url?: string }>(req);
@@ -354,29 +356,43 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
                     502,
                 );
             }
-            where = { url: link };
+            where = link;
         } else {
             xml = decodeBody(new Uint8Array(await req.arrayBuffer()));
-            fileName = q.get("name") || "guide.xml";
-            where = { file: "" };
+            fileName = q.get("file") || "guide.xml";
+            where = "";
         }
         if (!/<channel\b/.test(xml)) return fail("No <channel> entries found. Is that an XMLTV guide file?");
-        if ("file" in where) where = { file: saveXmltvFile(fileName, xml) };
-        const result = shellsFromXmltv(xml, where, loadShells().shells, options);
-        if (result.created.length || result.linked.length) saveShells(result.shells);
-        const from = "url" in where ? where.url : where.file;
-        console.log(
-            `XMLTV import from ${from}: ${result.channels} channel(s), ${result.created.length} new shell(s), ` +
-                `${result.linked.length} added to existing shells, ${result.skipped.length} skipped`,
+        if (!where) {
+            where = saveXmltvFile(fileName, xml);
+            clearFastCache(); // a re-upload under the same name must not serve the old copy
+        }
+        const fallbackName = fileName ? fileName.replace(/\.gz$/i, "").replace(/\.xml$/i, "") : "";
+        const base = cleanLineup({ source: "xmltv", name: q.get("name") || fallbackName, url: where });
+        // Shells point at lineups by name, so the new one gets a name no other lineup has.
+        const taken = new Set(settings.lineups.map((l) => l.name.trim().toLowerCase()));
+        let lineupName = base.name;
+        for (let n = 2; taken.has(lineupName.trim().toLowerCase()); n++) lineupName = `${base.name} (${n})`;
+        const lineup = { ...base, name: lineupName };
+        persist({ ...settings, lineups: [...settings.lineups, lineup] });
+        // Load its channel list now, so shell source pickers can list its channels straight away.
+        await getChannels(lineup).catch((error: unknown) =>
+            console.warn(`Channel list for ${lineup.name} failed: ${String(error)}`),
         );
-        return json({
-            source: from,
-            channels: result.channels,
-            created: result.created.length,
-            linked: result.linked.length,
-            skipped: result.skipped,
-            ...shellsState(),
-        });
+        let shells: { created: number; linked: number; skipped: string[] } | undefined;
+        if (makeShells) {
+            const result = shellsFromXmltv(xml, { lineup: lineup.name }, loadShells().shells, options);
+            if (result.created.length || result.linked.length) saveShells(result.shells);
+            shells = { created: result.created.length, linked: result.linked.length, skipped: result.skipped };
+        }
+        console.log(
+            `Added XMLTV lineup "${lineup.name}" from ${where}` +
+                (shells
+                    ? `: ${shells.created} new shell(s), ${shells.linked} added to existing shells, ` +
+                      `${shells.skipped.length} skipped`
+                    : ""),
+        );
+        return json({ lineup, shellsResult: shells, shellsData: shells ? shellsState() : undefined, ...publicState() });
     }
     if (parts[0] === "shells" && method === "DELETE") {
         const input = await body<{ id?: string; name?: string }>(req);

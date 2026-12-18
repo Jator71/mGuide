@@ -23,6 +23,26 @@ const existing: Shell[] = [
 ];
 
 describe("shellsFromXmltv", () => {
+    it("points new shells at a lineup when the guide was added as one", () => {
+        const r = shellsFromXmltv(xml, { lineup: "My EPG" }, existing, { active: true, skipEmpty: true });
+        expect(r.shells.find((s) => s.name === "BBC News HD")!.sources).toEqual([
+            { lineup: "My EPG", channel: "BBCNews.uk" },
+        ]);
+        // A lineup source with the same channel ID but a different lineup is still a new source.
+        expect(r.linked).toEqual(["CNN"]);
+        const again = shellsFromXmltv(xml, { lineup: "my epg" }, r.shells, { active: true, skipEmpty: true });
+        expect(again.created).toHaveLength(0);
+        expect(again.linked).toHaveLength(0);
+    });
+
+    it("reads an uploaded guide back from its saved file path", async () => {
+        const { readXmltvBytes, fetchXmltvChannels } = await import("../fast.js");
+        const path = saveXmltvFile("Upload.xml", xml);
+        expect(new TextDecoder().decode(await readXmltvBytes(path))).toContain("BBCNews.uk");
+        expect((await fetchXmltvChannels(path)).map((c) => c.id)).toContain("cnn");
+        await expect(readXmltvBytes("relative/path.xml")).rejects.toThrow(/not found/);
+    });
+
     it("creates pre-filled shells and links channels that match an existing shell", () => {
         const r = shellsFromXmltv(xml, { file: "/data/xmltv/epg.xml" }, existing, { active: true, skipEmpty: true });
         expect(r.channels).toBe(4);
