@@ -39,6 +39,8 @@ export interface Shell {
     active?: boolean;
     number?: string;
     icon?: string;
+    /** mCast channel ID (its M3U channel-id) this shell belongs to, set by the mCast audit. */
+    mcast?: string;
     sources: ShellSource[];
 }
 

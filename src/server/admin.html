@@ -874,6 +874,52 @@ docker compose up -d --build</pre
                 </details>
             </section>
 
+            <section class="card fold" data-fold="mcast">
+                <h2>mCast audit <span class="pill fold-count" id="mcastCount"></span></h2>
+                <div class="muted">
+                    Compares the channels in mCast with your XML shells. It lists mCast channels that have no shell, and
+                    shell fields (mCast channel ID, number, logo, Gracenote ID) that are empty or different from mCast.
+                    Nothing changes until you tick it and press Apply. Empty fields are ticked for you; replacing a
+                    value a shell already has is up to you. Locked shells are never changed.
+                </div>
+                <div class="row" style="margin-top: 10px">
+                    <label>mCast address <input id="mcastUrl" size="34" placeholder="http://192.168.0.4:5589" /></label>
+                    <button id="mcastSave" style="align-self: end">Save</button>
+                    <button class="primary" id="mcastRun" style="align-self: end">Run audit</button>
+                    <span class="status muted" id="mcastStatus" style="align-self: end"></span>
+                </div>
+                <div class="muted" style="font-size: 15px; margin-top: 4px">
+                    mXML reads mCast's playlist (the address plus /playlist). You can also paste the full playlist URL.
+                </div>
+                <div id="mcastResults" class="hidden" style="margin-top: 10px">
+                    <div class="row">
+                        <select id="mcastFilter">
+                            <option value="todo">Needs attention</option>
+                            <option value="noshell">No shell</option>
+                            <option value="fields">Missing or different fields</option>
+                            <option value="all">All mCast channels</option>
+                        </select>
+                        <input class="search" id="mcastSearch" placeholder="Search name or ID" size="24" />
+                        <button id="mcastTickAll" type="button">Tick all shown</button>
+                        <button id="mcastUntickAll" type="button">Untick all shown</button>
+                        <button class="primary" id="mcastApply" type="button">Apply ticked</button>
+                        <span class="muted" id="mcastSummary"></span>
+                    </div>
+                    <div class="tablewrap" style="margin-top: 8px">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>mCast channel</th>
+                                    <th>Shell</th>
+                                    <th>What to do</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mcastBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <section class="card">
                 <h2>Activity</h2>
                 <pre class="log" id="log"></pre>
@@ -1113,6 +1159,11 @@ docker compose up -d --build</pre
                         }
                         select.value = state.settings[id];
                     }
+                }
+
+                if (!$("#mcastUrl").dataset.loaded) {
+                    $("#mcastUrl").value = state.settings.mcastUrl || "";
+                    $("#mcastUrl").dataset.loaded = "1";
                 }
 
                 // Lineup panels: keep existing ones (and their unsaved ticks), add/remove as needed.
@@ -1908,6 +1959,16 @@ docker compose up -d --build</pre
                             "input",
                             change((t) => (shell.icon = t.value)),
                         );
+                        const mcast = el("input", {
+                            value: shell.mcast || "",
+                            disabled: locked,
+                            size: 14,
+                            placeholder: "(none)",
+                        });
+                        mcast.addEventListener(
+                            "input",
+                            change((t) => (shell.mcast = t.value.trim() || undefined)),
+                        );
                         const lock = el("input", { type: "checkbox", checked: locked });
                         lock.addEventListener("change", (event) => {
                             shell.locked = event.target.checked;
@@ -1969,6 +2030,12 @@ docker compose up -d --build</pre
                                 el("label", {}, "Mode ", mode),
                                 el("label", {}, "Number ", number),
                                 el("label", {}, "Logo URL ", icon),
+                                el(
+                                    "label",
+                                    { title: "The mCast channel this shell belongs to (its playlist channel-id)" },
+                                    "mCast ID ",
+                                    mcast,
+                                ),
                                 el(
                                     "label",
                                     {
@@ -2350,6 +2417,215 @@ docker compose up -d --build</pre
                 if (shellUi.dirty) event.preventDefault();
             });
 
+            // ---------- mCast audit ----------
+            const mcastUi = { rows: [], picks: new Map(), creates: new Set() };
+            const mcastFieldLabel = { mcast: "mCast ID", number: "Number", icon: "Logo", gracenote: "Gracenote ID" };
+            const mcastStatus = (text, kind = "muted") => {
+                $("#mcastStatus").className = "status " + kind;
+                $("#mcastStatus").textContent = text;
+            };
+            const mcastPickKey = (row, field) => row.channel.id + "|" + field;
+            function setMcastData(data) {
+                mcastUi.rows = data.rows || [];
+                mcastUi.picks = new Map();
+                mcastUi.creates = new Set();
+                // Empty shell fields are ticked by default; replacing an existing value needs the user's tick.
+                for (const row of mcastUi.rows)
+                    if (row.shell && !row.shell.locked)
+                        for (const f of row.fields)
+                            if (f.state !== "same")
+                                mcastUi.picks.set(mcastPickKey(row, f.field), f.state === "missing");
+                $("#mcastResults").classList.remove("hidden");
+                const noShell = mcastUi.rows.filter((r) => !r.shell).length;
+                const todo = mcastUi.rows.filter((r) => r.shell && r.fields.some((f) => f.state !== "same")).length;
+                $("#mcastCount").textContent = `${noShell} without shell · ${todo} to update`;
+                $("#mcastSummary").textContent =
+                    `${mcastUi.rows.length} mCast channels, ${noShell} with no shell, ${todo} with fields to fill or ` +
+                    `check. Read ${fmt(data.fetchedAt)} from ${data.url}.`;
+                drawMcast();
+            }
+            function mcastShown() {
+                const filter = $("#mcastFilter").value;
+                const q = $("#mcastSearch").value.trim().toLowerCase();
+                return mcastUi.rows.filter((row) => {
+                    const needs = row.fields.some((f) => f.state !== "same");
+                    if (filter === "noshell" && row.shell) return false;
+                    if (filter === "fields" && !(row.shell && needs)) return false;
+                    if (filter === "todo" && row.shell && !needs) return false;
+                    if (!q) return true;
+                    return [row.channel.name, row.channel.id, row.channel.stationId, row.shell?.name, row.shell?.id]
+                        .filter(Boolean)
+                        .some((v) => String(v).toLowerCase().includes(q));
+                });
+            }
+            const mcastValue = (field, value) =>
+                !value
+                    ? el("em", { className: "muted", textContent: "(empty)" })
+                    : field === "icon"
+                      ? el("img", { src: value, alt: "", title: value, style: "height: 24px; vertical-align: middle" })
+                      : el("code", { textContent: value });
+            function drawMcast() {
+                const body = $("#mcastBody");
+                const rows = mcastShown();
+                body.replaceChildren(
+                    ...rows.map((row) => {
+                        const c = row.channel;
+                        const who = el(
+                            "td",
+                            {},
+                            el("strong", { textContent: c.name }),
+                            el("div", {
+                                className: "muted",
+                                style: "font-size: 14px",
+                                textContent: [
+                                    `ID ${c.id}`,
+                                    c.number && `no. ${c.number}`,
+                                    c.stationId && `station ${c.stationId}`,
+                                ]
+                                    .filter(Boolean)
+                                    .join(" · "),
+                            }),
+                        );
+                        const todo = el("td");
+                        let shellCell;
+                        if (!row.shell) {
+                            shellCell = el("td", {}, el("span", { className: "pill bad", textContent: "no shell" }));
+                            const box = el("input", { type: "checkbox", checked: mcastUi.creates.has(c.id) });
+                            box.addEventListener("change", () =>
+                                box.checked ? mcastUi.creates.add(c.id) : mcastUi.creates.delete(c.id),
+                            );
+                            const n = row.sources?.length || 0;
+                            todo.append(
+                                el(
+                                    "label",
+                                    { style: "flex-direction: row; display: flex; align-items: center; gap: 6px" },
+                                    box,
+                                    " Create a shell (inactive until you check it)",
+                                ),
+                                el("div", {
+                                    className: "muted",
+                                    style: "font-size: 14px",
+                                    textContent: n
+                                        ? `Sources found by Gracenote ID: ${row.sources.map((s) => s.label).join(", ")}`
+                                        : "No lineup channel shares its Gracenote ID, so add sources yourself.",
+                                }),
+                            );
+                        } else {
+                            shellCell = el(
+                                "td",
+                                {},
+                                row.shell.name,
+                                el("div", {
+                                    className: "muted",
+                                    style: "font-size: 14px",
+                                    textContent:
+                                        `${row.shell.id ? "ID " + row.shell.id : "no ID yet"} · matched by ${row.match}` +
+                                        (row.shell.locked ? " · 🔒 locked" : "") +
+                                        (row.shell.active ? "" : " · inactive"),
+                                }),
+                            );
+                            const open = row.fields.filter((f) => f.state !== "same");
+                            if (!open.length)
+                                todo.append(el("span", { className: "ok", textContent: "✓ matches mCast" }));
+                            for (const f of open) {
+                                const key = mcastPickKey(row, f.field);
+                                const box = el("input", {
+                                    type: "checkbox",
+                                    checked: Boolean(mcastUi.picks.get(key)),
+                                    disabled: row.shell.locked,
+                                });
+                                box.addEventListener("change", () => mcastUi.picks.set(key, box.checked));
+                                todo.append(
+                                    el(
+                                        "label",
+                                        {
+                                            style: "flex-direction: row; display: flex; align-items: center; gap: 6px; flex-wrap: wrap",
+                                        },
+                                        box,
+                                        ` ${f.state === "missing" ? "Fill" : "Replace"} ${mcastFieldLabel[f.field]}: `,
+                                        mcastValue(f.field, f.shell),
+                                        " → ",
+                                        mcastValue(f.field, f.mcast),
+                                    ),
+                                );
+                            }
+                        }
+                        return el("tr", {}, who, shellCell, todo);
+                    }),
+                );
+                if (!rows.length)
+                    body.append(
+                        el("tr", {}, el("td", { colSpan: 3, className: "muted", textContent: "Nothing to show." })),
+                    );
+            }
+            function mcastTickShown(on) {
+                for (const row of mcastShown()) {
+                    if (!row.shell) on ? mcastUi.creates.add(row.channel.id) : mcastUi.creates.delete(row.channel.id);
+                    else if (!row.shell.locked)
+                        for (const f of row.fields)
+                            if (f.state !== "same") mcastUi.picks.set(mcastPickKey(row, f.field), on);
+                }
+                drawMcast();
+            }
+            $("#mcastFilter").addEventListener("change", drawMcast);
+            $("#mcastSearch").addEventListener("input", drawMcast);
+            $("#mcastTickAll").addEventListener("click", () => mcastTickShown(true));
+            $("#mcastUntickAll").addEventListener("click", () => mcastTickShown(false));
+            $("#mcastSave").addEventListener("click", async () => {
+                try {
+                    renderState(
+                        await api("settings", { method: "PUT", body: { mcastUrl: $("#mcastUrl").value.trim() } }),
+                    );
+                    mcastStatus("Saved", "ok");
+                } catch (err) {
+                    mcastStatus(err.message, "bad");
+                }
+            });
+            $("#mcastRun").addEventListener("click", async () => {
+                mcastStatus("Reading mCast…");
+                try {
+                    const address = $("#mcastUrl").value.trim();
+                    if (address !== (state?.settings?.mcastUrl || ""))
+                        renderState(await api("settings", { method: "PUT", body: { mcastUrl: address } }));
+                    setMcastData(await api("mcast/audit?refresh=1"));
+                    mcastStatus("");
+                } catch (err) {
+                    mcastStatus(err.message, "bad");
+                }
+            });
+            $("#mcastApply").addEventListener("click", async () => {
+                if (shellUi.dirty) {
+                    mcastStatus("Save your XML shell changes first, so they aren't lost.", "bad");
+                    return;
+                }
+                const byChannel = new Map();
+                for (const [key, on] of mcastUi.picks) {
+                    if (!on) continue;
+                    const cut = key.lastIndexOf("|");
+                    const channel = key.slice(0, cut);
+                    byChannel.set(channel, [...(byChannel.get(channel) || []), key.slice(cut + 1)]);
+                }
+                const update = [...byChannel].map(([channel, fields]) => ({ channel, fields }));
+                const create = [...mcastUi.creates];
+                if (!update.length && !create.length) {
+                    mcastStatus("Nothing is ticked.", "bad");
+                    return;
+                }
+                try {
+                    const data = await api("mcast/apply", { method: "POST", body: { update, create } });
+                    setMcastData(data);
+                    if (data.shellsData) setShellData(data.shellsData);
+                    const a = data.applied;
+                    mcastStatus(
+                        `Updated ${a.updated.length} shell(s), created ${a.created.length}` +
+                            (a.skipped.length ? `; skipped ${a.skipped.join(", ")}` : "") +
+                            ". Build the guide to apply.",
+                        a.skipped.length ? "warn" : "ok",
+                    );
+                } catch (err) {
+                    mcastStatus("Not applied: " + err.message, "bad");
+                }
+            });
             // Lineups and XML shells fold down to their header row; open/closed is remembered in this browser.
             for (const section of document.querySelectorAll("section.fold")) {
                 const key = "mxml-fold-" + section.dataset.fold;
