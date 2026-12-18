@@ -1369,7 +1369,12 @@ docker compose up -d --build</pre
                                 : summary?.lastDownload
                                   ? `Updated ${fmt(summary.lastDownload)}`
                                   : "Not downloaded yet";
-                        $(".refreshOne", root).disabled = running;
+                        const refreshButton = $(".refreshOne", root);
+                        refreshButton.disabled = running;
+                        refreshButton.title = running
+                            ? "A guide build is running now. Refresh works again when it finishes."
+                            : "Download just this lineup now and rebuild the guide";
+                        refreshButton.textContent = running && refreshingLineup !== next.id ? "Building…" : "Refresh";
                         const dot = $(".dot", root);
                         const health = summary?.health;
                         dot.className = "dot " + (health ? "dot-" + health : "hidden");
