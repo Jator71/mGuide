@@ -1,5 +1,12 @@
 # Changelog
 
+# mGuide v0.2.2 (2026-12-19)
+
+- XML shells has a Filter box: type part of a shell's name or ID (e.g. "ESPN" shows ESPN, ESPN2, ESPNU and ESPNews).
+  Matching ignores upper/lower case and updates as you type. A Clear button (or Esc) empties it, and "Showing X of Y
+  shells" says how many match. The 25 / 50 / All page size and Previous / Next now page through the matches.
+- Adding a shell, or jumping to one that the filter hides, clears the filter so that shell shows.
+
 # mGuide v0.2.1 (2026-12-19)
 
 - LG Channels: the request to LG's own guide API now sends the same headers as LG's web player (Origin, Referer,

@@ -776,6 +776,19 @@ docker compose up -d --build</pre
                     channels they use in the guide. Lock a shell once you've checked it, so it can't be changed by
                     accident.
                 </div>
+                <div class="row" style="margin-top: 10px">
+                    <label class="switch-row"
+                        >Filter
+                        <input
+                            id="shellFilter"
+                            type="search"
+                            placeholder="Name or ID, e.g. ESPN"
+                            size="24"
+                            autocomplete="off"
+                    /></label>
+                    <button id="shellFilterClear" type="button" hidden>Clear</button>
+                    <span class="muted" id="shellFilterInfo"></span>
+                </div>
                 <div class="row pager" style="margin-top: 10px">
                     <label class="switch-row"
                         >Show
@@ -889,7 +902,8 @@ docker compose up -d --build</pre
                     <span class="status muted" id="mcastStatus" style="align-self: end"></span>
                 </div>
                 <div class="muted" style="font-size: 15px; margin-top: 4px">
-                    mGuide reads mCast's playlist (the address plus /playlist). You can also paste the full playlist URL.
+                    mGuide reads mCast's playlist (the address plus /playlist). You can also paste the full playlist
+                    URL.
                 </div>
                 <div id="mcastResults" class="hidden" style="margin-top: 10px">
                     <div class="row">
@@ -1842,17 +1856,54 @@ docker compose up -d --build</pre
             // Paging: 25, 50 or all shells at a time (remembered in this browser). Shell indexes stay global.
             const shellPage = { size: localStorage.getItem("mguide-shell-page") || "25", page: 0 };
             $("#shellPageSize").value = shellPage.size;
-            function pageRange() {
-                const n = shellUi.list.length;
+            // Filter: case-insensitive match on a shell's name or ID, applied before paging.
+            const shellFilter = { text: "" };
+            function shellMatches(shell) {
+                const q = shellFilter.text.trim().toLowerCase();
+                if (!q) return true;
+                return [shell.name, shell.id, shell.newId].some((v) =>
+                    String(v ?? "")
+                        .toLowerCase()
+                        .includes(q),
+                );
+            }
+            // Global indexes of the shells that pass the filter, in list order.
+            function visibleShells() {
+                const out = [];
+                shellUi.list.forEach((shell, si) => shellMatches(shell) && out.push(si));
+                return out;
+            }
+            function drawFilterInfo(shown) {
+                const total = shellUi.list.length;
+                const on = shellFilter.text.trim() !== "";
+                $("#shellFilterClear").hidden = !on;
+                $("#shellFilterInfo").textContent = on
+                    ? `Showing ${shown} of ${total} shell${total === 1 ? "" : "s"}`
+                    : "";
+            }
+            function setShellFilter(text) {
+                shellFilter.text = text;
+                $("#shellFilter").value = text;
+                shellPage.page = 0;
+                drawShells();
+            }
+            $("#shellFilter").addEventListener("input", (e) => setShellFilter(e.target.value));
+            $("#shellFilter").addEventListener("keydown", (e) => {
+                if (e.key === "Escape") setShellFilter("");
+            });
+            $("#shellFilterClear").addEventListener("click", () => {
+                setShellFilter("");
+                $("#shellFilter").focus();
+            });
+            function pageRange(n = visibleShells().length) {
                 if (shellPage.size === "all") return [0, n];
                 const size = Number(shellPage.size) || 25;
                 const pages = Math.max(1, Math.ceil(n / size));
                 shellPage.page = Math.min(Math.max(0, shellPage.page), pages - 1);
                 return [shellPage.page * size, Math.min(n, (shellPage.page + 1) * size)];
             }
-            function drawPager() {
-                const n = shellUi.list.length;
-                const [from, to] = pageRange();
+            function drawPager(n = visibleShells().length) {
+                const [from, to] = pageRange(n);
                 const paged = shellPage.size !== "all" && n > Number(shellPage.size);
                 $("#shellPrev").hidden = !paged;
                 $("#shellNext").hidden = !paged;
@@ -1881,10 +1932,14 @@ docker compose up -d --build</pre
                 box.replaceChildren();
                 if (!shellUi.list.length)
                     box.append(el("p", { className: "muted", textContent: "No shells yet. Add one below." }));
-                const [from, to] = pageRange();
-                drawPager();
-                shellUi.list.forEach((shell, si) => {
-                    if (si < from || si >= to) return;
+                const visible = visibleShells();
+                if (shellUi.list.length && !visible.length)
+                    box.append(el("p", { className: "muted", textContent: "No shells match the filter." }));
+                drawFilterInfo(visible.length);
+                const [from, to] = pageRange(visible.length);
+                drawPager(visible.length);
+                visible.slice(from, to).forEach((si) => {
+                    const shell = shellUi.list[si];
                     const locked = Boolean(shell.locked);
                     const change = (fn) => (event) => {
                         fn(event.target);
@@ -2116,9 +2171,15 @@ docker compose up -d --build</pre
             }
             function $$open(si) {
                 let d = $(`#shells details[data-index="${si}"]`);
-                if (!d && si >= 0 && shellPage.size !== "all") {
+                if (!d && si >= 0) {
+                    // Hidden by the filter (e.g. a shell just added): clear the filter so it shows.
+                    if (!shellMatches(shellUi.list[si])) {
+                        shellFilter.text = "";
+                        $("#shellFilter").value = "";
+                    }
                     // On another page: go to it.
-                    shellPage.page = Math.floor(si / (Number(shellPage.size) || 25));
+                    if (shellPage.size !== "all")
+                        shellPage.page = Math.floor(visibleShells().indexOf(si) / (Number(shellPage.size) || 25));
                     drawShells();
                     d = $(`#shells details[data-index="${si}"]`);
                     d?.scrollIntoView({ behavior: "smooth", block: "nearest" });
