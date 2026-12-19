@@ -1,5 +1,12 @@
 # Changelog
 
+# mGuide v0.2.3 (2026-12-19)
+
+- Single-show channels, such as Pluto TV's "Star Trek: Voyager", no longer show "0.0 h ahead" on their XML shell. Every
+  programme on those channels is titled with the channel's name, so mGuide took them all for filler. A programme with
+  an episode title, number or season now counts as a real programme. Their guide data was never missing; only the
+  hours, richness and red status were wrong, which also made them lose out when a shell has more than one source.
+
 # mGuide v0.2.2 (2026-12-19)
 
 - XML shells has a Filter box: type part of a shell's name or ID (e.g. "ESPN" shows ESPN, ESPN2, ESPNU and ESPNews).

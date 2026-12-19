@@ -68,14 +68,19 @@ export function newShellId(shell: Pick<Shell, "name" | "gracenote">): string {
 const looseName = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
- * Filler entries some services add to pad out their schedule: a programme titled with just the channel's name,
- * or one block of 12 hours or more. They stay in the guide but don't count toward how far it reaches.
+ * Filler entries some services add to pad out their schedule: a programme titled with just the channel's name
+ * and no episode details, or one block of 12 hours or more. They stay in the guide but don't count toward how
+ * far it reaches. Single-show channels (Pluto's "Star Trek: Voyager" runs only that series) title every
+ * programme with the channel's name, so an entry with an episode title, number or season is a real programme.
  */
 export function isPlaceholder(channel: Pick<Channel, "callSign" | "affiliateName">, event: Event): boolean {
-    const title = looseName(event.program?.title);
+    const p = event.program;
+    const title = looseName(p?.title);
     if (!title) return true;
-    if (title === looseName(channel.callSign) || title === looseName(channel.affiliateName)) return true;
-    return Date.parse(event.endTime) - Date.parse(event.startTime) >= 12 * 3600_000;
+    if (Date.parse(event.endTime) - Date.parse(event.startTime) >= 12 * 3600_000) return true;
+    if (title !== looseName(channel.callSign) && title !== looseName(channel.affiliateName)) return false;
+    const hasEpisode = !!(p?.episodeTitle?.trim() || p?.episode?.toString().trim() || p?.season?.toString().trim());
+    return !hasEpisode;
 }
 
 // ---------- scoring ----------
