@@ -57,6 +57,18 @@ describe("scoring", () => {
         expect(s.hours).toBe(3);
         expect(s.programmes).toBe(2);
     });
+    it("counts single-show channels whose programmes carry the channel name but have episode details", () => {
+        const voyager = ch("Star Trek: Voyager", [
+            ev(0, 1, "Star Trek: Voyager", { episodeTitle: "Caretaker", season: "1", episode: "1" }),
+            ev(1, 2, "Star Trek: Voyager", { episode: "2" }),
+            ev(2, 3, "Star Trek: Voyager"),
+        ]);
+        const s = scoreChannel(voyager, now);
+        // The last entry has no episode details, so it is still filler.
+        expect(s.hours).toBe(2);
+        expect(s.programmes).toBe(2);
+        expect(s.richness).toBeGreaterThan(0);
+    });
     it("ranks by hours, then richness within an hour", () => {
         expect(
             compareScores({ hours: 50, richness: 0, programmes: 1 }, { hours: 10, richness: 9, programmes: 1 }),
