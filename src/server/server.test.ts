@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSettings, lineupsFromYaml } from "./store.js";
+import { cleanLineup, cleanSettings, lineupsFromYaml } from "./store.js";
 import { isSelected, selectionSet, type ChannelRow } from "./channels.js";
 import { lineupFileName, slug } from "./runner.js";
 
@@ -128,5 +128,14 @@ describe("guide view parsing", () => {
         });
         const win = guideWindow(guide, Date.UTC(2026, 11, 14, 2, 30), Date.UTC(2026, 11, 14, 4));
         expect(win.programmes["10179"]!.map((x) => x.title)).toEqual(["NFL Live"]);
+    });
+});
+
+describe("cleanLineup", () => {
+    it("gives a new LG Channels lineup a 3-hour refresh, but keeps an existing lineup's choice", () => {
+        expect(cleanLineup({ source: "lg" }).refreshHours).toBe(3);
+        expect(cleanLineup({ source: "lg", refreshHours: 6 }).refreshHours).toBe(6);
+        expect(cleanLineup({ id: "abc", source: "lg" }).refreshHours).toBeUndefined();
+        expect(cleanLineup({ source: "pluto" }).refreshHours).toBeUndefined();
     });
 });

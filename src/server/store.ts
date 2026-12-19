@@ -23,6 +23,8 @@ export const sourceLabels: Record<ListingSource, string> = {
 };
 
 export const refreshChoices = [1, 3, 6, 12, 24] as const;
+/** Default cadence for a new LG Channels lineup (its guide is short). */
+export const lgRefreshHours = 3;
 export const dayChoices = [1, 3, 7, 14] as const;
 
 export interface Lineup {
@@ -111,6 +113,9 @@ export function cleanLineup(input: Partial<Lineup>): Lineup {
     if (source === "xmltv" && str(input.url)) lineup.url = str(input.url);
     if (refreshChoices.includes(Number(input.refreshHours) as (typeof refreshChoices)[number])) {
         lineup.refreshHours = Number(input.refreshHours);
+    } else if (source === "lg" && !str(input.id)) {
+        // LG's guide only reaches about 8 hours ahead, so a new LG lineup refreshes every 3 hours.
+        lineup.refreshHours = lgRefreshHours;
     }
     if (source === "gracenote") {
         lineup.lineupId = str(input.lineupId) || `${lineup.country}-lineupId-DEFAULT`;

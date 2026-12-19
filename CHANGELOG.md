@@ -1,5 +1,14 @@
 # Changelog
 
+# mGuide v0.2.1 (2026-12-19)
+
+- LG Channels: the request to LG's own guide API now sends the same headers as LG's web player (Origin, Referer,
+  device type), so LG is less likely to turn it away. The log says whether the channels came from LG's API or a copy.
+- If LG's API fails, mGuide tries the BuddyChewChew community copy, then their newer fast-channels copy. That copy's
+  "LG_" ID prefix is removed so ticked channels and shells keep matching.
+- A new LG Channels lineup refreshes every 3 hours (LG's guide only reaches about 8 hours ahead). Existing lineups
+  keep their setting; change it in the lineup's refresh box.
+
 # mGuide v0.2.0 (2026-12-18)
 
 - mXML is now **mGuide** (GitHub repo Jator71/mGuide). New wordmark logos in branding/ (same TV icon).

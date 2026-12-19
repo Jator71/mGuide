@@ -35,8 +35,10 @@ export const fastSources = {
     stirr: { label: "Stirr", note: "Stirr's own guide API (stirr.com)" },
     lg: {
         label: "LG Channels",
-        note: "LG's own guide API, with a community-published copy as fallback",
+        note: "LG's own guide API (US only), with community-published copies as fallback",
         xmltvUrl: `${published}/lg-playlist-generator/main/LG_Channels_EPG_output/LG_Channels_US.xml`,
+        // Newer community copy; its IDs carry an "LG_" prefix that is stripped so they match LG's own channel IDs.
+        fallback: { url: `${published}/fast-channels/main/lg/epg.xml` },
     },
     tcl: {
         label: "TCL TV+",
@@ -209,23 +211,51 @@ export function lgScheduleToChannels(schedule: LgSchedule): FastChannel[] {
     return [...byId.values()];
 }
 
+/** Headers LG's web player sends; the API turns away requests without them. */
+export const lgHeaders: Record<string, string> = {
+    Accept: "application/json, text/plain, */*",
+    Origin: "https://lgchannels.com",
+    Referer: "https://lgchannels.com/",
+    "x-device-country": "US",
+    "x-device-language": "en",
+    "x-device-type": "WEB",
+};
+
+/** Removes a leading "LG_" from channel IDs so community copies match LG's own IDs (ticks keep working). */
+export function stripLgPrefix(channels: FastChannel[]): FastChannel[] {
+    return channels.map((c) => (/^LG_/i.test(c.id) ? { ...c, id: c.id.slice(3) } : c));
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 async function fetchLgChannels(): Promise<FastChannel[]> {
     try {
-        const bytes = await fetchBytes("https://api.lgchannels.com/api/v1.0/schedulelist", {
-            "x-device-country": "US",
-            "x-device-language": "en",
-            Accept: "application/json",
-        });
+        const bytes = await fetchBytes("https://api.lgchannels.com/api/v1.0/schedulelist", lgHeaders);
         const channels = lgScheduleToChannels(decodeLg(bytes));
-        if (channels.length > 0) return channels;
-        console.warn("LG Channels API returned no channels; using the published LG guide instead.");
+        if (channels.length > 0) {
+            console.log(`LG Channels: ${channels.length} channel(s) from LG's own API.`);
+            return channels;
+        }
+        console.warn("LG Channels API returned no channels; using a published LG guide instead.");
     } catch (error) {
-        console.warn(
-            `LG Channels API failed (${error instanceof Error ? error.message : String(error)}); ` +
-                "using the published LG guide instead.",
-        );
+        console.warn(`LG Channels API failed (${errorText(error)}); using a published LG guide instead.`);
     }
-    return fetchXmltvChannels(fastSources.lg.xmltvUrl);
+    const copies = [fastSources.lg.xmltvUrl, fastSources.lg.fallback.url];
+    let lastError: unknown;
+    for (const url of copies) {
+        try {
+            const channels = stripLgPrefix(await fetchXmltvChannels(url));
+            if (channels.length > 0) {
+                console.log(`LG Channels: ${channels.length} channel(s) from ${url}.`);
+                return channels;
+            }
+            lastError = new Error(`${url}: no channels`);
+        } catch (error) {
+            lastError = error;
+            console.warn(`LG Channels copy failed (${errorText(error)}).`);
+        }
+    }
+    throw lastError instanceof Error ? lastError : new Error(errorText(lastError));
 }
 
 interface StirrEpg {

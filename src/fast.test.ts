@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { gzipSync } from "node:zlib";
+import { deflateSync, gzipSync } from "node:zlib";
 import {
+    clearFastCache,
+    fetchFastChannels,
     getFastListings,
+    lgHeaders,
     lgScheduleToChannels,
     nameKey,
     parseChannelSchedule,
     parseWurlSchedule,
     selectFastChannels,
     stirrEpgToChannels,
+    stripLgPrefix,
     stirrTime,
 } from "./fast.js";
 import { resolveListing } from "./config.js";
@@ -43,6 +47,57 @@ describe("lgScheduleToChannels", () => {
         expect(channels).toHaveLength(1);
         expect(channels[0]).toMatchObject({ id: "LG1", name: "BBC Adventure", number: "105" });
         expect(channels[0]!.programmes.map((p) => p.title)).toEqual(["Top Gear"]);
+    });
+});
+
+describe("LG Channels download", () => {
+    const xml = (id: string) =>
+        `<tv><channel id="${id}"><display-name>LiveNOW from FOX</display-name></channel>` +
+        `<programme channel="${id}" start="20261219120000 +0000" stop="20261219130000 +0000"><title>News</title></programme></tv>`;
+
+    it("sends LG's web headers and decodes the base64 + zlib answer", async () => {
+        clearFastCache();
+        const body = Buffer.from(
+            deflateSync(
+                JSON.stringify({
+                    categories: [
+                        { channels: [{ channelId: "foxlivenow_foxlivenow_US", channelName: "LiveNOW from FOX" }] },
+                    ],
+                }),
+            ),
+        ).toString("base64");
+        const fetchMock = vi.fn(async () => new Response(body));
+        vi.stubGlobal("fetch", fetchMock);
+        const channels = await fetchFastChannels("lg");
+        expect(channels.map((c) => c.id)).toEqual(["foxlivenow_foxlivenow_US"]);
+        const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+        expect(init.headers).toMatchObject(lgHeaders);
+    });
+
+    it("falls back to the newer community copy and strips its LG_ prefix", async () => {
+        clearFastCache();
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string) =>
+                url.includes("fast-channels")
+                    ? new Response(xml("LG_foxlivenow_foxlivenow_US"))
+                    : new Response("nope", { status: 403 }),
+            ),
+        );
+        const channels = await fetchFastChannels("lg");
+        expect(channels).toHaveLength(1);
+        expect(channels[0]).toMatchObject({ id: "foxlivenow_foxlivenow_US", name: "LiveNOW from FOX" });
+        expect(channels[0]!.programmes).toHaveLength(1);
+    });
+
+    it("only strips a leading LG_", () => {
+        const c = { name: "x", number: "", icon: "", programmes: [] };
+        expect(
+            stripLgPrefix([
+                { ...c, id: "LG_a_US" },
+                { ...c, id: "a_LG_b" },
+            ]).map((x) => x.id),
+        ).toEqual(["a_US", "a_LG_b"]);
     });
 });
 
