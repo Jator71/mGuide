@@ -26,6 +26,8 @@ interface RawShell {
     active?: unknown;
     number?: unknown;
     icon?: unknown;
+    tuner?: unknown;
+    /** The tuner link's name before mCast became mTuner; still read from older shells.yml files. */
     mcast?: unknown;
     sources?: unknown;
 }
@@ -87,7 +89,8 @@ export function parseShells(text: string): LoadedShells {
         if (str(raw.gracenote)) shell.gracenote = str(raw.gracenote);
         if (str(raw.number)) shell.number = str(raw.number);
         if (str(raw.icon)) shell.icon = str(raw.icon);
-        if (str(raw.mcast)) shell.mcast = str(raw.mcast);
+        const tuner = str(raw.tuner) || str(raw.mcast);
+        if (tuner) shell.tuner = tuner;
         if (!shell.id) missingIds.push(shells.length);
         shells.push(shell);
     });
@@ -283,7 +286,7 @@ function toYamlShell(shell: Shell): Record<string, unknown> {
     if (shell.active === false) out["active"] = false;
     if (shell.number) out["number"] = shell.number;
     if (shell.icon) out["icon"] = shell.icon;
-    if (shell.mcast) out["mcast"] = shell.mcast;
+    if (shell.tuner) out["tuner"] = shell.tuner;
     out["sources"] = shell.sources.map((s) => {
         const src: Record<string, unknown> = {};
         if (s.lineup) src["lineup"] = s.lineup;

@@ -1,7 +1,7 @@
 /**
- * mCast audit: reads mCast's channel playlist (its /playlist M3U) and compares each channel with the XML shells.
- * It finds mCast channels with no shell, and shell fields (mCast channel ID, number, logo, Gracenote ID) that are
- * empty or different from mCast. Nothing changes until the admin page sends back what the user ticked.
+ * mTuner audit: reads mTuner's channel playlist (its /playlist M3U) and compares each channel with the XML shells.
+ * It finds mTuner channels with no shell, and shell fields (mTuner channel ID, number, logo, Gracenote ID) that are
+ * empty or different from mTuner. Nothing changes until the admin page sends back what the user ticked.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,42 +10,42 @@ import { validShellId } from "./shellstore.js";
 import { dataDir, writeAtomic } from "./store.js";
 import { nameKey } from "./suggest.js";
 
-export interface McastChannel {
-    /** mCast's channel key (the M3U channel-id), e.g. "espn". */
+export interface TunerChannel {
+    /** mTuner's channel key (the M3U channel-id), e.g. "espn". */
     id: string;
     name: string;
     number?: string;
     logo?: string;
-    /** Whatever mCast has as tvc-guide-stationid (a Gracenote ID, or something like "lane.3"). */
+    /** Whatever mTuner has as tvc-guide-stationid (a Gracenote ID, or something like "lane.3"). */
     stationId?: string;
     /** stationId when it is a Gracenote station ID (all digits). */
     gracenote?: string;
 }
 
-export const mcastFields = ["mcast", "number", "icon", "gracenote"] as const;
-export type McastField = (typeof mcastFields)[number];
+export const tunerFields = ["tuner", "number", "icon", "gracenote"] as const;
+export type TunerField = (typeof tunerFields)[number];
 
 export interface FieldCheck {
-    field: McastField;
-    mcast: string;
+    field: TunerField;
+    tuner: string;
     shell: string;
     /** same: nothing to do; missing: the shell's is empty; differs: both set but not equal. */
     state: "same" | "missing" | "differs";
 }
 
 export interface AuditRow {
-    channel: McastChannel;
-    /** The shell this mCast channel belongs to, if one was found. */
+    channel: TunerChannel;
+    /** The shell this mTuner channel belongs to, if one was found. */
     shell?: { id: string; name: string; locked: boolean; active: boolean };
-    /** How the shell was found: by its mCast link, Gracenote ID, shell ID, or name. */
-    match?: "mcast" | "gracenote" | "id" | "name";
+    /** How the shell was found: by its mTuner link, Gracenote ID, shell ID, or name. */
+    match?: "tuner" | "gracenote" | "id" | "name";
     fields: FieldCheck[];
     /** Lineup channels with the same Gracenote ID, which a new shell would use as sources. */
     sources?: Array<{ lineup: string; channel: string; label: string }>;
 }
 
 /** "http://192.168.0.4:5589" -> "http://192.168.0.4:5589/playlist". A full playlist URL is used as it is. */
-export function mcastPlaylistUrl(address: string): string {
+export function tunerPlaylistUrl(address: string): string {
     let text = address.trim();
     if (!text) return "";
     if (!/^https?:\/\//i.test(text)) text = "http://" + text;
@@ -54,20 +54,37 @@ export function mcastPlaylistUrl(address: string): string {
     return url.toString();
 }
 
-const attr = (line: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(line)?.[1]?.trim() ?? "";
+/**
+ * Splits an #EXTINF line into its attributes and the display name after them. Attribute values may hold commas
+ * ("Wine, Watches & Whiskey") and backslash-escaped quotes, so the name is whatever follows the comma that ends
+ * the attribute list, not the line's last comma.
+ */
+export function parseExtinf(line: string): { attrs: Map<string, string>; name: string } {
+    const attrs = new Map<string, string>();
+    const head = /^#EXTINF:\s*-?[\d.]+/.exec(line);
+    let rest = head ? line.slice(head[0].length) : line.replace(/^#EXTINF:?/, "");
+    const pair = /^\s+([A-Za-z0-9_-]+)="((?:\\.|[^"\\])*)"/;
+    for (let m = pair.exec(rest); m; m = pair.exec(rest)) {
+        attrs.set(m[1]!.toLowerCase(), m[2]!.replace(/\\(.)/g, "$1").trim());
+        rest = rest.slice(m[0].length);
+    }
+    const comma = rest.indexOf(",");
+    return { attrs, name: comma >= 0 ? rest.slice(comma + 1).trim() : "" };
+}
 
-/** Channels from mCast's M3U, keyed by channel-id (falling back to tvg-id). */
-export function parseMcastM3u(text: string): McastChannel[] {
-    const out = new Map<string, McastChannel>();
+/** Channels from mTuner's M3U, keyed by channel-id (falling back to tvg-id). */
+export function parseTunerM3u(text: string): TunerChannel[] {
+    const out = new Map<string, TunerChannel>();
     for (const line of text.split(/\r?\n/)) {
         if (!line.startsWith("#EXTINF")) continue;
-        const id = attr(line, "channel-id") || attr(line, "tvg-id");
+        const parsed = parseExtinf(line);
+        const attr = (name: string) => parsed.attrs.get(name) ?? "";
+        const id = attr("channel-id") || attr("tvg-id");
         if (!id || out.has(id)) continue;
-        const comma = line.lastIndexOf(",");
-        const name = (comma >= 0 ? line.slice(comma + 1).trim() : "") || attr(line, "tvg-name") || id;
-        const number = attr(line, "channel-number") || attr(line, "tvg-chno");
-        const logo = attr(line, "tvg-logo");
-        const stationId = attr(line, "tvc-guide-stationid");
+        const name = parsed.name || attr("tvg-name") || id;
+        const number = attr("channel-number") || attr("tvg-chno");
+        const logo = attr("tvg-logo");
+        const stationId = attr("tvc-guide-stationid");
         out.set(id, {
             id,
             name,
@@ -80,45 +97,45 @@ export function parseMcastM3u(text: string): McastChannel[] {
     return [...out.values()];
 }
 
-const cacheFile = () => join(dataDir, "mcast-channels.json");
+const cacheFile = () => join(dataDir, "tuner-channels.json");
 
-export interface McastSnapshot {
+export interface TunerSnapshot {
     url: string;
     fetchedAt: string;
-    channels: McastChannel[];
+    channels: TunerChannel[];
 }
 
-export function loadMcastSnapshot(): McastSnapshot | undefined {
+export function loadTunerSnapshot(): TunerSnapshot | undefined {
     try {
-        return existsSync(cacheFile()) ? (JSON.parse(readFileSync(cacheFile(), "utf-8")) as McastSnapshot) : undefined;
+        return existsSync(cacheFile()) ? (JSON.parse(readFileSync(cacheFile(), "utf-8")) as TunerSnapshot) : undefined;
     } catch {
         return undefined;
     }
 }
 
-export function saveMcastSnapshot(snapshot: McastSnapshot): void {
+export function saveTunerSnapshot(snapshot: TunerSnapshot): void {
     writeAtomic(cacheFile(), JSON.stringify(snapshot, null, 1));
 }
 
-/** Downloads and parses mCast's playlist. Throws with a readable message when that fails. */
-export async function fetchMcast(address: string): Promise<McastSnapshot> {
-    const url = mcastPlaylistUrl(address);
-    if (!url) throw new Error("Enter mCast's address first (for example http://192.168.0.4:5589).");
+/** Downloads and parses mTuner's playlist. Throws with a readable message when that fails. */
+export async function fetchTuner(address: string): Promise<TunerSnapshot> {
+    const url = tunerPlaylistUrl(address);
+    if (!url) throw new Error("Enter mTuner's address first (for example http://192.168.0.4:5589).");
     let text: string;
     try {
         const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         text = await res.text();
     } catch (error) {
-        throw new Error(`Could not reach mCast at ${url}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(`Could not reach mTuner at ${url}: ${error instanceof Error ? error.message : String(error)}`);
     }
-    const channels = parseMcastM3u(text);
-    if (!channels.length) throw new Error(`${url} answered, but it has no channels (is that mCast's playlist?)`);
+    const channels = parseTunerM3u(text);
+    if (!channels.length) throw new Error(`${url} answered, but it has no channels (is that mTuner's playlist?)`);
     return { url, fetchedAt: new Date().toISOString(), channels };
 }
 
-const valueOf = (c: McastChannel, field: McastField) =>
-    field === "mcast"
+const valueOf = (c: TunerChannel, field: TunerField) =>
+    field === "tuner"
         ? c.id
         : field === "number"
           ? (c.number ?? "")
@@ -126,12 +143,12 @@ const valueOf = (c: McastChannel, field: McastField) =>
             ? (c.logo ?? "")
             : (c.gracenote ?? "");
 
-const shellValue = (s: Shell, field: McastField) => (s[field] ?? "").toString().trim();
+const shellValue = (s: Shell, field: TunerField) => (s[field] ?? "").toString().trim();
 
-function findShell(c: McastChannel, shells: Shell[]): { shell: Shell; match: AuditRow["match"] } | undefined {
+function findShell(c: TunerChannel, shells: Shell[]): { shell: Shell; match: AuditRow["match"] } | undefined {
     const lower = (v: string | undefined) => (v ?? "").trim().toLowerCase();
     const tries: Array<[NonNullable<AuditRow["match"]>, (s: Shell) => boolean]> = [
-        ["mcast", (s) => lower(s.mcast) === lower(c.id)],
+        ["tuner", (s) => lower(s.tuner) === lower(c.id)],
         ["gracenote", (s) => Boolean(c.gracenote) && (s.gracenote === c.gracenote || s.id === c.gracenote)],
         ["id", (s) => Boolean(s.id) && (lower(s.id) === lower(c.id) || lower(s.id) === lower(c.stationId))],
         ["name", (s) => Boolean(nameKey(c.name)) && nameKey(s.name) === nameKey(c.name)],
@@ -148,33 +165,42 @@ export interface LineupRows {
     channels: Array<{ id: string; name: string; number: string; gracenoteId: string }>;
 }
 
-function sourcesFor(c: McastChannel, lineups: LineupRows[]): NonNullable<AuditRow["sources"]> {
-    if (!c.gracenote) return [];
-    const out: NonNullable<AuditRow["sources"]> = [];
-    for (const lineup of lineups)
-        for (const ch of lineup.channels)
-            if (ch.gracenoteId === c.gracenote)
-                out.push({
-                    lineup: lineup.name,
-                    channel: ch.id,
-                    label: `${lineup.name} / ${ch.number ? ch.number + " " : ""}${ch.name}`,
-                });
-    return out;
+/**
+ * Lineup channels a new shell would use as sources: those with the channel's Gracenote ID, or, when it has none
+ * (or none match), those with the same name (e.g. Stirr's "170 Wine, Watches & Whiskey").
+ */
+function sourcesFor(c: TunerChannel, lineups: LineupRows[]): NonNullable<AuditRow["sources"]> {
+    const pick = (test: (ch: LineupRows["channels"][number]) => boolean) => {
+        const out: NonNullable<AuditRow["sources"]> = [];
+        for (const lineup of lineups)
+            for (const ch of lineup.channels)
+                if (test(ch))
+                    out.push({
+                        lineup: lineup.name,
+                        channel: ch.id,
+                        label: `${lineup.name} / ${ch.number ? ch.number + " " : ""}${ch.name}`,
+                    });
+        return out;
+    };
+    const byGracenote = c.gracenote ? pick((ch) => ch.gracenoteId === c.gracenote) : [];
+    if (byGracenote.length) return byGracenote;
+    const key = nameKey(c.name);
+    return key ? pick((ch) => nameKey(ch.name) === key) : [];
 }
 
-/** One row per mCast channel: its shell (if any) and how each field compares. */
-export function auditMcast(channels: McastChannel[], shells: Shell[], lineups: LineupRows[] = []): AuditRow[] {
+/** One row per mTuner channel: its shell (if any) and how each field compares. */
+export function auditTuner(channels: TunerChannel[], shells: Shell[], lineups: LineupRows[] = []): AuditRow[] {
     return channels.map((channel) => {
         const found = findShell(channel, shells);
         if (!found) return { channel, fields: [], sources: sourcesFor(channel, lineups) };
         const { shell, match } = found;
-        const fields = mcastFields
+        const fields = tunerFields
             .map((field): FieldCheck | undefined => {
-                const mcast = valueOf(channel, field);
-                if (!mcast) return undefined;
+                const tuner = valueOf(channel, field);
+                if (!tuner) return undefined;
                 const current = shellValue(shell, field);
-                const state = !current ? "missing" : current === mcast ? "same" : "differs";
-                return { field, mcast, shell: current, state };
+                const state = !current ? "missing" : current === tuner ? "same" : "differs";
+                return { field, tuner, shell: current, state };
             })
             .filter((f): f is FieldCheck => Boolean(f));
         return {
@@ -186,14 +212,14 @@ export function auditMcast(channels: McastChannel[], shells: Shell[], lineups: L
     });
 }
 
-export interface McastApply {
-    /** Field changes: mCast channel ID -> fields to copy from mCast onto its shell. */
-    update?: Array<{ channel: string; fields: McastField[] }>;
-    /** mCast channel IDs that get a new shell. */
+export interface TunerApply {
+    /** Field changes: mTuner channel ID -> fields to copy from mTuner onto its shell. */
+    update?: Array<{ channel: string; fields: TunerField[] }>;
+    /** mTuner channel IDs that get a new shell. */
     create?: string[];
 }
 
-export interface McastApplyResult {
+export interface TunerApplyResult {
     shells: Shell[];
     updated: string[];
     created: string[];
@@ -201,24 +227,24 @@ export interface McastApplyResult {
 }
 
 /**
- * Applies what the user ticked, using mCast values from the saved snapshot (never values sent by the page).
+ * Applies what the user ticked, using mTuner values from the saved snapshot (never values sent by the page).
  * Locked shells are left alone. New shells are inactive until the user checks them, with the Gracenote ID as their
  * ID when it is free, and lineup channels that share that Gracenote ID as their sources.
  */
-export function applyMcast(
+export function applyTuner(
     existing: Shell[],
-    channels: McastChannel[],
-    picks: McastApply,
+    channels: TunerChannel[],
+    picks: TunerApply,
     lineups: LineupRows[] = [],
-): McastApplyResult {
+): TunerApplyResult {
     const shells = existing.map((s) => ({ ...s, sources: [...s.sources] }));
     const byChannel = new Map(channels.map((c) => [c.id, c]));
-    const result: McastApplyResult = { shells, updated: [], created: [], skipped: [] };
+    const result: TunerApplyResult = { shells, updated: [], created: [], skipped: [] };
 
     for (const pick of picks.update ?? []) {
         const channel = byChannel.get(pick.channel);
         if (!channel) {
-            result.skipped.push(`${pick.channel} (no longer in mCast)`);
+            result.skipped.push(`${pick.channel} (no longer in mTuner)`);
             continue;
         }
         const found = findShell(channel, shells);
@@ -233,7 +259,7 @@ export function applyMcast(
         }
         let touched = false;
         for (const field of pick.fields) {
-            if (!mcastFields.includes(field)) continue;
+            if (!tunerFields.includes(field)) continue;
             const value = valueOf(channel, field);
             if (value && shellValue(shell, field) !== value) {
                 shell[field] = value;
@@ -247,7 +273,7 @@ export function applyMcast(
     for (const id of picks.create ?? []) {
         const channel = byChannel.get(id);
         if (!channel) {
-            result.skipped.push(`${id} (no longer in mCast)`);
+            result.skipped.push(`${id} (no longer in mTuner)`);
             continue;
         }
         const already = findShell(channel, shells);
@@ -267,7 +293,7 @@ export function applyMcast(
             mode: "whole",
             locked: false,
             active: false,
-            mcast: channel.id,
+            tuner: channel.id,
             ...(g ? { gracenote: g } : {}),
             ...(channel.number ? { number: channel.number } : {}),
             ...(channel.logo ? { icon: channel.logo } : {}),
