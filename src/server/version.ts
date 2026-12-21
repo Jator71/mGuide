@@ -1,5 +1,5 @@
 /** mGuide release version. Bump this for every release; the admin page shows it and compares it with GitHub. */
-export const MGUIDE_VERSION = "0.2.3";
+export const MGUIDE_VERSION = "0.2.4";
 
 export const repoUrl = "https://github.com/Jator71/mGuide";
 const repoPath = "Jator71/mGuide";

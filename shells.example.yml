@@ -13,7 +13,7 @@
 #          blended: best source, plus programmes from the others that fit in its gaps.
 # locked   true once you've checked the shell; the admin page won't change it.
 # number / icon   Optional; otherwise taken from the best source.
-# mcast           Optional mCast channel ID (its playlist channel-id); set by the mCast audit in the admin.
+# tuner           Optional mTuner channel ID (its playlist channel-id); set by the mTuner audit in the admin.
 #
 # Sources (any number, any mix):
 #   lineup: <lineup name or id from the admin page>   channel must be ticked there

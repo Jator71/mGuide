@@ -1,5 +1,17 @@
 # Changelog
 
+# mGuide v0.2.4 (2026-12-21)
+
+- The mCast audit is now the **mTuner audit** (mCast was renamed mTuner). It reads mTuner's playlist at the saved
+  address. Your saved mCast address, and the mCast ID on existing shells, carry over: shells.yml now writes
+  `tuner:` but still reads `mcast:`.
+- Channel names with a comma, such as "Wine, Watches & Whiskey", were cut at the comma ("Watches & Whiskey"). The
+  audit now reads the name after the playlist's attributes, so the shell gets the full name.
+- A shell the audit creates gets mTuner's channel ID, number and logo, and the audit row says which of these mTuner
+  has. When the channel has no Gracenote ID, lineup channels with the same name (e.g. Stirr 170) become its sources.
+- Deleting or saving shells refreshes the audit table, so a channel whose shell you deleted shows as "no shell" and
+  can be created again without pressing Run audit.
+
 # mGuide v0.2.3 (2026-12-19)
 
 - Single-show channels, such as Pluto TV's "Star Trek: Voyager", no longer show "0.0 h ahead" on their XML shell. Every

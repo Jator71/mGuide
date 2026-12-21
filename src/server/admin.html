@@ -887,48 +887,48 @@ docker compose up -d --build</pre
                 </details>
             </section>
 
-            <section class="card fold" data-fold="mcast">
-                <h2>mCast audit <span class="pill fold-count" id="mcastCount"></span></h2>
+            <section class="card fold" data-fold="tuner">
+                <h2>mTuner audit <span class="pill fold-count" id="tunerCount"></span></h2>
                 <div class="muted">
-                    Compares the channels in mCast with your XML shells. It lists mCast channels that have no shell, and
-                    shell fields (mCast channel ID, number, logo, Gracenote ID) that are empty or different from mCast.
+                    Compares the channels in mTuner with your XML shells. It lists mTuner channels that have no shell, and
+                    shell fields (mTuner channel ID, number, logo, Gracenote ID) that are empty or different from mTuner.
                     Nothing changes until you tick it and press Apply. Empty fields are ticked for you; replacing a
                     value a shell already has is up to you. Locked shells are never changed.
                 </div>
                 <div class="row" style="margin-top: 10px">
-                    <label>mCast address <input id="mcastUrl" size="34" placeholder="http://192.168.0.4:5589" /></label>
-                    <button id="mcastSave" style="align-self: end">Save</button>
-                    <button class="primary" id="mcastRun" style="align-self: end">Run audit</button>
-                    <span class="status muted" id="mcastStatus" style="align-self: end"></span>
+                    <label>mTuner address <input id="tunerUrl" size="34" placeholder="http://192.168.0.4:5589" /></label>
+                    <button id="tunerSave" style="align-self: end">Save</button>
+                    <button class="primary" id="tunerRun" style="align-self: end">Run audit</button>
+                    <span class="status muted" id="tunerStatus" style="align-self: end"></span>
                 </div>
                 <div class="muted" style="font-size: 15px; margin-top: 4px">
-                    mGuide reads mCast's playlist (the address plus /playlist). You can also paste the full playlist
+                    mGuide reads mTuner's playlist (the address plus /playlist). You can also paste the full playlist
                     URL.
                 </div>
-                <div id="mcastResults" class="hidden" style="margin-top: 10px">
+                <div id="tunerResults" class="hidden" style="margin-top: 10px">
                     <div class="row">
-                        <select id="mcastFilter">
+                        <select id="tunerFilter">
                             <option value="todo">Needs attention</option>
                             <option value="noshell">No shell</option>
                             <option value="fields">Missing or different fields</option>
-                            <option value="all">All mCast channels</option>
+                            <option value="all">All mTuner channels</option>
                         </select>
-                        <input class="search" id="mcastSearch" placeholder="Search name or ID" size="24" />
-                        <button id="mcastTickAll" type="button">Tick all shown</button>
-                        <button id="mcastUntickAll" type="button">Untick all shown</button>
-                        <button class="primary" id="mcastApply" type="button">Apply ticked</button>
-                        <span class="muted" id="mcastSummary"></span>
+                        <input class="search" id="tunerSearch" placeholder="Search name or ID" size="24" />
+                        <button id="tunerTickAll" type="button">Tick all shown</button>
+                        <button id="tunerUntickAll" type="button">Untick all shown</button>
+                        <button class="primary" id="tunerApply" type="button">Apply ticked</button>
+                        <span class="muted" id="tunerSummary"></span>
                     </div>
                     <div class="tablewrap" style="margin-top: 8px">
                         <table>
                             <thead>
                                 <tr>
-                                    <th>mCast channel</th>
+                                    <th>mTuner channel</th>
                                     <th>Shell</th>
                                     <th>What to do</th>
                                 </tr>
                             </thead>
-                            <tbody id="mcastBody"></tbody>
+                            <tbody id="tunerBody"></tbody>
                         </table>
                     </div>
                 </div>
@@ -1175,9 +1175,9 @@ docker compose up -d --build</pre
                     }
                 }
 
-                if (!$("#mcastUrl").dataset.loaded) {
-                    $("#mcastUrl").value = state.settings.mcastUrl || "";
-                    $("#mcastUrl").dataset.loaded = "1";
+                if (!$("#tunerUrl").dataset.loaded) {
+                    $("#tunerUrl").value = state.settings.tunerUrl || "";
+                    $("#tunerUrl").dataset.loaded = "1";
                 }
 
                 // Lineup panels: keep existing ones (and their unsaved ticks), add/remove as needed.
@@ -2014,15 +2014,15 @@ docker compose up -d --build</pre
                             "input",
                             change((t) => (shell.icon = t.value)),
                         );
-                        const mcast = el("input", {
-                            value: shell.mcast || "",
+                        const tuner = el("input", {
+                            value: shell.tuner || "",
                             disabled: locked,
                             size: 14,
                             placeholder: "(none)",
                         });
-                        mcast.addEventListener(
+                        tuner.addEventListener(
                             "input",
-                            change((t) => (shell.mcast = t.value.trim() || undefined)),
+                            change((t) => (shell.tuner = t.value.trim() || undefined)),
                         );
                         const lock = el("input", { type: "checkbox", checked: locked });
                         lock.addEventListener("change", (event) => {
@@ -2087,9 +2087,9 @@ docker compose up -d --build</pre
                                 el("label", {}, "Logo URL ", icon),
                                 el(
                                     "label",
-                                    { title: "The mCast channel this shell belongs to (its playlist channel-id)" },
-                                    "mCast ID ",
-                                    mcast,
+                                    { title: "The mTuner channel this shell belongs to (its playlist channel-id)" },
+                                    "mTuner ID ",
+                                    tuner,
                                 ),
                                 el(
                                     "label",
@@ -2216,6 +2216,8 @@ docker compose up -d --build</pre
                 );
                 drawShells();
                 shellsStatus(`Deleted ${label}.`, "ok");
+                // The audit table was drawn against the old shell list: redraw it so the channel shows as having no shell.
+                if (saved) refreshTunerAudit();
             }
             function sourceRow(shell, src, i, locked) {
                 const kind = sourceKind(src);
@@ -2379,6 +2381,7 @@ docker compose up -d --build</pre
                 drawShells();
                 if (!$("#unshelledBox").classList.contains("hidden")) drawUnshelled();
                 if (data.warnings?.length) shellsStatus(data.warnings.join("; "), "warn");
+                refreshTunerAudit();
             }
             // Import / export
             let importKind = "";
@@ -2478,37 +2481,47 @@ docker compose up -d --build</pre
                 if (shellUi.dirty) event.preventDefault();
             });
 
-            // ---------- mCast audit ----------
-            const mcastUi = { rows: [], picks: new Map(), creates: new Set() };
-            const mcastFieldLabel = { mcast: "mCast ID", number: "Number", icon: "Logo", gracenote: "Gracenote ID" };
-            const mcastStatus = (text, kind = "muted") => {
-                $("#mcastStatus").className = "status " + kind;
-                $("#mcastStatus").textContent = text;
+            // ---------- mTuner audit ----------
+            const tunerUi = { rows: [], picks: new Map(), creates: new Set() };
+            const tunerFieldLabel = { tuner: "mTuner ID", number: "Number", icon: "Logo", gracenote: "Gracenote ID" };
+            const tunerStatus = (text, kind = "muted") => {
+                $("#tunerStatus").className = "status " + kind;
+                $("#tunerStatus").textContent = text;
             };
-            const mcastPickKey = (row, field) => row.channel.id + "|" + field;
-            function setMcastData(data) {
-                mcastUi.rows = data.rows || [];
-                mcastUi.picks = new Map();
-                mcastUi.creates = new Set();
+            const tunerPickKey = (row, field) => row.channel.id + "|" + field;
+            function setTunerData(data) {
+                tunerUi.rows = data.rows || [];
+                tunerUi.picks = new Map();
+                tunerUi.creates = new Set();
                 // Empty shell fields are ticked by default; replacing an existing value needs the user's tick.
-                for (const row of mcastUi.rows)
+                for (const row of tunerUi.rows)
                     if (row.shell && !row.shell.locked)
                         for (const f of row.fields)
                             if (f.state !== "same")
-                                mcastUi.picks.set(mcastPickKey(row, f.field), f.state === "missing");
-                $("#mcastResults").classList.remove("hidden");
-                const noShell = mcastUi.rows.filter((r) => !r.shell).length;
-                const todo = mcastUi.rows.filter((r) => r.shell && r.fields.some((f) => f.state !== "same")).length;
-                $("#mcastCount").textContent = `${noShell} without shell · ${todo} to update`;
-                $("#mcastSummary").textContent =
-                    `${mcastUi.rows.length} mCast channels, ${noShell} with no shell, ${todo} with fields to fill or ` +
+                                tunerUi.picks.set(tunerPickKey(row, f.field), f.state === "missing");
+                $("#tunerResults").classList.remove("hidden");
+                const noShell = tunerUi.rows.filter((r) => !r.shell).length;
+                const todo = tunerUi.rows.filter((r) => r.shell && r.fields.some((f) => f.state !== "same")).length;
+                $("#tunerCount").textContent = `${noShell} without shell · ${todo} to update`;
+                $("#tunerSummary").textContent =
+                    `${tunerUi.rows.length} mTuner channels, ${noShell} with no shell, ${todo} with fields to fill or ` +
                     `check. Read ${fmt(data.fetchedAt)} from ${data.url}.`;
-                drawMcast();
+                drawTuner();
             }
-            function mcastShown() {
-                const filter = $("#mcastFilter").value;
-                const q = $("#mcastSearch").value.trim().toLowerCase();
-                return mcastUi.rows.filter((row) => {
+            // Re-checks mTuner's channels (from the last download) against the saved shells, so a deleted or
+            // edited shell shows up in the audit without pressing Run audit again.
+            var tunerRefreshing;
+            function refreshTunerAudit() {
+                if ($("#tunerResults").classList.contains("hidden") || tunerRefreshing) return;
+                tunerRefreshing = api("tuner/audit")
+                    .then(setTunerData)
+                    .catch(() => {})
+                    .finally(() => (tunerRefreshing = undefined));
+            }
+            function tunerShown() {
+                const filter = $("#tunerFilter").value;
+                const q = $("#tunerSearch").value.trim().toLowerCase();
+                return tunerUi.rows.filter((row) => {
                     const needs = row.fields.some((f) => f.state !== "same");
                     if (filter === "noshell" && row.shell) return false;
                     if (filter === "fields" && !(row.shell && needs)) return false;
@@ -2519,15 +2532,15 @@ docker compose up -d --build</pre
                         .some((v) => String(v).toLowerCase().includes(q));
                 });
             }
-            const mcastValue = (field, value) =>
+            const tunerValue = (field, value) =>
                 !value
                     ? el("em", { className: "muted", textContent: "(empty)" })
                     : field === "icon"
                       ? el("img", { src: value, alt: "", title: value, style: "height: 24px; vertical-align: middle" })
                       : el("code", { textContent: value });
-            function drawMcast() {
-                const body = $("#mcastBody");
-                const rows = mcastShown();
+            function drawTuner() {
+                const body = $("#tunerBody");
+                const rows = tunerShown();
                 body.replaceChildren(
                     ...rows.map((row) => {
                         const c = row.channel;
@@ -2551,9 +2564,9 @@ docker compose up -d --build</pre
                         let shellCell;
                         if (!row.shell) {
                             shellCell = el("td", {}, el("span", { className: "pill bad", textContent: "no shell" }));
-                            const box = el("input", { type: "checkbox", checked: mcastUi.creates.has(c.id) });
+                            const box = el("input", { type: "checkbox", checked: tunerUi.creates.has(c.id) });
                             box.addEventListener("change", () =>
-                                box.checked ? mcastUi.creates.add(c.id) : mcastUi.creates.delete(c.id),
+                                box.checked ? tunerUi.creates.add(c.id) : tunerUi.creates.delete(c.id),
                             );
                             const n = row.sources?.length || 0;
                             todo.append(
@@ -2567,8 +2580,22 @@ docker compose up -d --build</pre
                                     className: "muted",
                                     style: "font-size: 14px",
                                     textContent: n
-                                        ? `Sources found by Gracenote ID: ${row.sources.map((s) => s.label).join(", ")}`
-                                        : "No lineup channel shares its Gracenote ID, so add sources yourself.",
+                                        ? `Sources found (same Gracenote ID, else same name): ${row.sources.map((s) => s.label).join(", ")}`
+                                        : "No lineup channel shares its Gracenote ID or name, so add sources yourself.",
+                                }),
+                                el("div", {
+                                    className: "muted",
+                                    style: "font-size: 14px",
+                                    textContent:
+                                        "The shell gets: " +
+                                        [
+                                            `mTuner ID ${c.id}`,
+                                            c.number ? `number ${c.number}` : "no number (none in mTuner)",
+                                            c.logo ? "logo" : "no logo (none in mTuner)",
+                                            c.gracenote && `Gracenote ID ${c.gracenote}`,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(", "),
                                 }),
                             );
                         } else {
@@ -2587,15 +2614,15 @@ docker compose up -d --build</pre
                             );
                             const open = row.fields.filter((f) => f.state !== "same");
                             if (!open.length)
-                                todo.append(el("span", { className: "ok", textContent: "✓ matches mCast" }));
+                                todo.append(el("span", { className: "ok", textContent: "✓ matches mTuner" }));
                             for (const f of open) {
-                                const key = mcastPickKey(row, f.field);
+                                const key = tunerPickKey(row, f.field);
                                 const box = el("input", {
                                     type: "checkbox",
-                                    checked: Boolean(mcastUi.picks.get(key)),
+                                    checked: Boolean(tunerUi.picks.get(key)),
                                     disabled: row.shell.locked,
                                 });
-                                box.addEventListener("change", () => mcastUi.picks.set(key, box.checked));
+                                box.addEventListener("change", () => tunerUi.picks.set(key, box.checked));
                                 todo.append(
                                     el(
                                         "label",
@@ -2603,10 +2630,10 @@ docker compose up -d --build</pre
                                             style: "flex-direction: row; display: flex; align-items: center; gap: 6px; flex-wrap: wrap",
                                         },
                                         box,
-                                        ` ${f.state === "missing" ? "Fill" : "Replace"} ${mcastFieldLabel[f.field]}: `,
-                                        mcastValue(f.field, f.shell),
+                                        ` ${f.state === "missing" ? "Fill" : "Replace"} ${tunerFieldLabel[f.field]}: `,
+                                        tunerValue(f.field, f.shell),
                                         " → ",
-                                        mcastValue(f.field, f.mcast),
+                                        tunerValue(f.field, f.tuner),
                                     ),
                                 );
                             }
@@ -2619,72 +2646,72 @@ docker compose up -d --build</pre
                         el("tr", {}, el("td", { colSpan: 3, className: "muted", textContent: "Nothing to show." })),
                     );
             }
-            function mcastTickShown(on) {
-                for (const row of mcastShown()) {
-                    if (!row.shell) on ? mcastUi.creates.add(row.channel.id) : mcastUi.creates.delete(row.channel.id);
+            function tunerTickShown(on) {
+                for (const row of tunerShown()) {
+                    if (!row.shell) on ? tunerUi.creates.add(row.channel.id) : tunerUi.creates.delete(row.channel.id);
                     else if (!row.shell.locked)
                         for (const f of row.fields)
-                            if (f.state !== "same") mcastUi.picks.set(mcastPickKey(row, f.field), on);
+                            if (f.state !== "same") tunerUi.picks.set(tunerPickKey(row, f.field), on);
                 }
-                drawMcast();
+                drawTuner();
             }
-            $("#mcastFilter").addEventListener("change", drawMcast);
-            $("#mcastSearch").addEventListener("input", drawMcast);
-            $("#mcastTickAll").addEventListener("click", () => mcastTickShown(true));
-            $("#mcastUntickAll").addEventListener("click", () => mcastTickShown(false));
-            $("#mcastSave").addEventListener("click", async () => {
+            $("#tunerFilter").addEventListener("change", drawTuner);
+            $("#tunerSearch").addEventListener("input", drawTuner);
+            $("#tunerTickAll").addEventListener("click", () => tunerTickShown(true));
+            $("#tunerUntickAll").addEventListener("click", () => tunerTickShown(false));
+            $("#tunerSave").addEventListener("click", async () => {
                 try {
                     renderState(
-                        await api("settings", { method: "PUT", body: { mcastUrl: $("#mcastUrl").value.trim() } }),
+                        await api("settings", { method: "PUT", body: { tunerUrl: $("#tunerUrl").value.trim() } }),
                     );
-                    mcastStatus("Saved", "ok");
+                    tunerStatus("Saved", "ok");
                 } catch (err) {
-                    mcastStatus(err.message, "bad");
+                    tunerStatus(err.message, "bad");
                 }
             });
-            $("#mcastRun").addEventListener("click", async () => {
-                mcastStatus("Reading mCast…");
+            $("#tunerRun").addEventListener("click", async () => {
+                tunerStatus("Reading mTuner…");
                 try {
-                    const address = $("#mcastUrl").value.trim();
-                    if (address !== (state?.settings?.mcastUrl || ""))
-                        renderState(await api("settings", { method: "PUT", body: { mcastUrl: address } }));
-                    setMcastData(await api("mcast/audit?refresh=1"));
-                    mcastStatus("");
+                    const address = $("#tunerUrl").value.trim();
+                    if (address !== (state?.settings?.tunerUrl || ""))
+                        renderState(await api("settings", { method: "PUT", body: { tunerUrl: address } }));
+                    setTunerData(await api("tuner/audit?refresh=1"));
+                    tunerStatus("");
                 } catch (err) {
-                    mcastStatus(err.message, "bad");
+                    tunerStatus(err.message, "bad");
                 }
             });
-            $("#mcastApply").addEventListener("click", async () => {
+            $("#tunerApply").addEventListener("click", async () => {
                 if (shellUi.dirty) {
-                    mcastStatus("Save your XML shell changes first, so they aren't lost.", "bad");
+                    tunerStatus("Save your XML shell changes first, so they aren't lost.", "bad");
                     return;
                 }
                 const byChannel = new Map();
-                for (const [key, on] of mcastUi.picks) {
+                for (const [key, on] of tunerUi.picks) {
                     if (!on) continue;
                     const cut = key.lastIndexOf("|");
                     const channel = key.slice(0, cut);
                     byChannel.set(channel, [...(byChannel.get(channel) || []), key.slice(cut + 1)]);
                 }
                 const update = [...byChannel].map(([channel, fields]) => ({ channel, fields }));
-                const create = [...mcastUi.creates];
+                const create = [...tunerUi.creates];
                 if (!update.length && !create.length) {
-                    mcastStatus("Nothing is ticked.", "bad");
+                    tunerStatus("Nothing is ticked.", "bad");
                     return;
                 }
                 try {
-                    const data = await api("mcast/apply", { method: "POST", body: { update, create } });
-                    setMcastData(data);
+                    const data = await api("tuner/apply", { method: "POST", body: { update, create } });
+                    setTunerData(data);
                     if (data.shellsData) setShellData(data.shellsData);
                     const a = data.applied;
-                    mcastStatus(
+                    tunerStatus(
                         `Updated ${a.updated.length} shell(s), created ${a.created.length}` +
                             (a.skipped.length ? `; skipped ${a.skipped.join(", ")}` : "") +
                             ". Build the guide to apply.",
                         a.skipped.length ? "warn" : "ok",
                     );
                 } catch (err) {
-                    mcastStatus("Not applied: " + err.message, "bad");
+                    tunerStatus("Not applied: " + err.message, "bad");
                 }
             });
             // Lineups and XML shells fold down to their header row; open/closed is remembered in this browser.

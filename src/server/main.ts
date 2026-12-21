@@ -40,14 +40,14 @@ import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3u
 import { exportSettings, importSettings, importShells } from "./backup.js";
 import { deleteShell, saveXmltvFile, shellsFromXmltv } from "./xmlimport.js";
 import {
-    applyMcast,
-    auditMcast,
-    fetchMcast,
-    loadMcastSnapshot,
-    saveMcastSnapshot,
+    applyTuner,
+    auditTuner,
+    fetchTuner,
+    loadTunerSnapshot,
+    saveTunerSnapshot,
     type LineupRows,
-    type McastApply,
-} from "./mcast.js";
+    type TunerApply,
+} from "./tuner.js";
 import { clearFastCache, decodeBody, fetchBytes } from "../fast.js";
 import {
     loadShells,
@@ -234,15 +234,15 @@ function shellsState(extraWarnings: string[] = []) {
     };
 }
 
-/** Enabled lineups' channel lists, for finding sources of shells the mCast audit creates. */
+/** Enabled lineups' channel lists, for finding sources of shells the mTuner audit creates. */
 function auditLineups(): LineupRows[] {
     return settings.lineups
         .filter((l) => l.enabled)
         .map((l) => ({ name: l.name, channels: readChannelCache(l)?.channels ?? [] }));
 }
 
-function mcastState(snapshot: NonNullable<ReturnType<typeof loadMcastSnapshot>>) {
-    const rows = auditMcast(snapshot.channels, loadShells().shells, auditLineups());
+function tunerState(snapshot: NonNullable<ReturnType<typeof loadTunerSnapshot>>) {
+    const rows = auditTuner(snapshot.channels, loadShells().shells, auditLineups());
     return { url: snapshot.url, fetchedAt: snapshot.fetchedAt, rows };
 }
 
@@ -267,35 +267,35 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             refreshHours: input.refreshHours ?? settings.refreshHours,
             days: input.days ?? settings.days,
             artwork: input.artwork ?? settings.artwork,
-            mcastUrl: input.mcastUrl ?? settings.mcastUrl,
+            tunerUrl: input.tunerUrl ?? settings.tunerUrl,
         });
         return json(publicState());
     }
 
-    // mCast audit: compare mCast's channels with the shells, then copy fields / create shells the user ticked.
-    if (parts[0] === "mcast" && parts[1] === "audit" && method === "GET") {
-        let snapshot = loadMcastSnapshot();
+    // mTuner audit: compare mTuner's channels with the shells, then copy fields / create shells the user ticked.
+    if (parts[0] === "tuner" && parts[1] === "audit" && method === "GET") {
+        let snapshot = loadTunerSnapshot();
         if (url.searchParams.get("refresh") === "1" || !snapshot) {
             try {
-                snapshot = await fetchMcast(settings.mcastUrl ?? "");
+                snapshot = await fetchTuner(settings.tunerUrl ?? "");
             } catch (error) {
                 return fail(error instanceof Error ? error.message : String(error), 502);
             }
-            saveMcastSnapshot(snapshot);
+            saveTunerSnapshot(snapshot);
         }
-        return json(mcastState(snapshot));
+        return json(tunerState(snapshot));
     }
-    if (parts[0] === "mcast" && parts[1] === "apply" && method === "POST") {
-        const snapshot = loadMcastSnapshot();
-        if (!snapshot) return fail("Run the mCast audit first.");
-        const input = await body<McastApply>(req);
-        const result = applyMcast(loadShells().shells, snapshot.channels, input, auditLineups());
+    if (parts[0] === "tuner" && parts[1] === "apply" && method === "POST") {
+        const snapshot = loadTunerSnapshot();
+        if (!snapshot) return fail("Run the mTuner audit first.");
+        const input = await body<TunerApply>(req);
+        const result = applyTuner(loadShells().shells, snapshot.channels, input, auditLineups());
         if (result.updated.length || result.created.length) saveShells(result.shells);
         console.log(
-            `mCast audit: updated ${result.updated.length} shell(s), created ${result.created.length}` +
+            `mTuner audit: updated ${result.updated.length} shell(s), created ${result.created.length}` +
                 (result.skipped.length ? `, skipped ${result.skipped.join("; ")}` : ""),
         );
-        return json({ applied: result, ...mcastState(snapshot), shellsData: shellsState() });
+        return json({ applied: result, ...tunerState(snapshot), shellsData: shellsState() });
     }
 
     // Export / import of settings (lineups and options) and XML shells. Imports are checked in full first;

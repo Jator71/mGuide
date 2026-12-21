@@ -56,8 +56,8 @@ export interface Settings {
     timezone: string;
     /** Programme artwork shape: auto, portrait or landscape. */
     artwork: Artwork;
-    /** mCast's address (e.g. http://192.168.0.4:5589) for the mCast audit; empty = not set up. */
-    mcastUrl?: string;
+    /** mTuner's address (e.g. http://192.168.0.4:5589) for the mTuner audit; empty = not set up. */
+    tunerUrl?: string;
     lineups: Lineup[];
 }
 
@@ -127,12 +127,14 @@ export function cleanLineup(input: Partial<Lineup>): Lineup {
 
 export function cleanSettings(input: Partial<Settings>): Settings {
     const defaults = defaultSettings();
+    const tunerUrl = String(input.tunerUrl ?? (input as { mcastUrl?: unknown }).mcastUrl ?? "").trim();
     return {
         refreshHours: nearest(input.refreshHours, refreshChoices, defaults.refreshHours),
         days: nearest(input.days, dayChoices, defaults.days),
         timezone: (input.timezone || defaults.timezone).toString(),
         artwork: isArtwork(input.artwork) ? input.artwork : defaults.artwork,
-        ...(String(input.mcastUrl ?? "").trim() ? { mcastUrl: String(input.mcastUrl).trim() } : {}),
+        // mTuner was called mCast; settings saved before the rename keep their address.
+        ...(tunerUrl ? { tunerUrl } : {}),
         lineups: (input.lineups ?? []).map(cleanLineup),
     };
 }
