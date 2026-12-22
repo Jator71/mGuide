@@ -31,7 +31,12 @@ export interface FieldCheck {
     shell: string;
     /** same: nothing to do; missing: the shell's is empty; differs: both set but not equal. */
     state: "same" | "missing" | "differs";
+    /** The value is a logo found in the iptv-org database, because mTuner has none for this channel. */
+    lookedUp?: boolean;
 }
+
+/** Finds a logo by channel name, for channels mTuner has no logo for. */
+export type LogoFinder = (name: string) => string | undefined;
 
 export interface AuditRow {
     channel: TunerChannel;
@@ -42,6 +47,8 @@ export interface AuditRow {
     fields: FieldCheck[];
     /** Lineup channels with the same Gracenote ID, which a new shell would use as sources. */
     sources?: Array<{ lineup: string; channel: string; label: string }>;
+    /** A looked-up logo a new shell would get, because mTuner has none for this channel. */
+    foundLogo?: string;
 }
 
 /** "http://192.168.0.4:5589" -> "http://192.168.0.4:5589/playlist". A full playlist URL is used as it is. */
@@ -189,10 +196,23 @@ function sourcesFor(c: TunerChannel, lineups: LineupRows[]): NonNullable<AuditRo
 }
 
 /** One row per mTuner channel: its shell (if any) and how each field compares. */
-export function auditTuner(channels: TunerChannel[], shells: Shell[], lineups: LineupRows[] = []): AuditRow[] {
+export function auditTuner(
+    channels: TunerChannel[],
+    shells: Shell[],
+    lineups: LineupRows[] = [],
+    findLogo?: LogoFinder,
+): AuditRow[] {
     return channels.map((channel) => {
         const found = findShell(channel, shells);
-        if (!found) return { channel, fields: [], sources: sourcesFor(channel, lineups) };
+        if (!found) {
+            const foundLogo = channel.logo ? undefined : findLogo?.(channel.name);
+            return {
+                channel,
+                fields: [],
+                sources: sourcesFor(channel, lineups),
+                ...(foundLogo ? { foundLogo } : {}),
+            };
+        }
         const { shell, match } = found;
         const fields = tunerFields
             .map((field): FieldCheck | undefined => {
@@ -203,6 +223,11 @@ export function auditTuner(channels: TunerChannel[], shells: Shell[], lineups: L
                 return { field, tuner, shell: current, state };
             })
             .filter((f): f is FieldCheck => Boolean(f));
+        // Only a shell with no logo at all gets a looked-up one; it never competes with a logo already set.
+        if (!channel.logo && !shellValue(shell, "icon")) {
+            const logo = findLogo?.(shell.name);
+            if (logo) fields.push({ field: "icon", tuner: logo, shell: "", state: "missing", lookedUp: true });
+        }
         return {
             channel,
             shell: { id: shell.id, name: shell.name, locked: shell.locked, active: shell.active !== false },
@@ -217,6 +242,8 @@ export interface TunerApply {
     update?: Array<{ channel: string; fields: TunerField[] }>;
     /** mTuner channel IDs that get a new shell. */
     create?: string[];
+    /** Look up logos mTuner doesn't have, as the audit the user ticked did. */
+    logos?: boolean;
 }
 
 export interface TunerApplyResult {
@@ -236,6 +263,7 @@ export function applyTuner(
     channels: TunerChannel[],
     picks: TunerApply,
     lineups: LineupRows[] = [],
+    findLogo?: LogoFinder,
 ): TunerApplyResult {
     const shells = existing.map((s) => ({ ...s, sources: [...s.sources] }));
     const byChannel = new Map(channels.map((c) => [c.id, c]));
@@ -260,7 +288,8 @@ export function applyTuner(
         let touched = false;
         for (const field of pick.fields) {
             if (!tunerFields.includes(field)) continue;
-            const value = valueOf(channel, field);
+            const lookUp = field === "icon" && !channel.logo && !shellValue(shell, "icon");
+            const value = lookUp ? (findLogo?.(shell.name) ?? "") : valueOf(channel, field);
             if (value && shellValue(shell, field) !== value) {
                 shell[field] = value;
                 touched = true;
@@ -287,6 +316,7 @@ export function applyTuner(
             lineup: s.lineup,
             channel: s.channel,
         }));
+        const logo = channel.logo || findLogo?.(channel.name);
         const shell: Shell = {
             id: shellId,
             name: channel.name,
@@ -296,7 +326,7 @@ export function applyTuner(
             tuner: channel.id,
             ...(g ? { gracenote: g } : {}),
             ...(channel.number ? { number: channel.number } : {}),
-            ...(channel.logo ? { icon: channel.logo } : {}),
+            ...(logo ? { icon: logo } : {}),
             sources,
         };
         if (shellId) taken.add(shellId.toLowerCase());

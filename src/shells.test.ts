@@ -11,6 +11,7 @@ import {
     type Shell,
 } from "./shells.js";
 import type { Channel, Event } from "./tvlistings.js";
+import { buildChannelsXml } from "./xmltv.js";
 
 const now = Date.UTC(2026, 11, 15, 12);
 const h = (n: number) => new Date(now + n * 3600_000).toISOString();
@@ -80,6 +81,15 @@ describe("scoring", () => {
 });
 
 describe("buildShell", () => {
+    it("writes a logo set on the shell exactly as given, and trims the source's own", () => {
+        const source = ch("a", [ev(0, 5)], { thumbnail: "https://src/logo.png?w=55" });
+        const xml = (s: Shell) =>
+            buildChannelsXml({ channels: [buildShell(s, [{ label: "A", channel: source }], now).channel!] });
+        expect(xml({ ...shell(), icon: "https://mine/logo?id=7&v=2" })).toContain(
+            '<icon src="https://mine/logo?id=7&amp;v=2" />',
+        );
+        expect(xml(shell())).toContain('<icon src="https://src/logo.png" />');
+    });
     const long = ch("pluto-1", [ev(0, 10), ev(10, 20)], { channelNo: "512", thumbnail: "logo.png" });
     const rich = ch("samsung-1", [
         ev(0, 10, "Show", { shortDesc: "A show", episodeTitle: "Pilot", episode: "1", season: "1" }, "art.jpg"),

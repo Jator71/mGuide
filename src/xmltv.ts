@@ -144,8 +144,8 @@ export function buildChannelsXml(data: GridApiResponse, optionOverrides: Partial
             // New line to replace the hostname
             src = src.replace("zap2it.tmsimg.com", "ebyl.tmsimg.com");
 
-            // Strip any query string like ?w=55
-            const queryIndex = src.indexOf("?");
+            // Strip any query string like ?w=55 (a logo set on a shell keeps its own)
+            const queryIndex = channel.ownLogo ? -1 : src.indexOf("?");
             if (queryIndex !== -1) {
                 src = src.substring(0, queryIndex);
             }

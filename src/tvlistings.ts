@@ -61,6 +61,8 @@ export interface Channel {
     stationGenres: boolean[];
     stationFilters: string[];
     thumbnail: string | null;
+    /** The logo is a URL the user chose, so it is written out as it is (query string included). */
+    ownLogo?: boolean;
 }
 
 export interface GridApiResponse {

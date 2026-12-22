@@ -46,8 +46,19 @@ import {
     loadTunerSnapshot,
     saveTunerSnapshot,
     type LineupRows,
+    type LogoFinder,
     type TunerApply,
 } from "./tuner.js";
+import {
+    findLogos,
+    loadLogoIndex,
+    logoCountries,
+    logoNamePattern,
+    logosDir,
+    maxLogoBytes,
+    saveLogo,
+    suggestLogo,
+} from "./logos.js";
 import { clearFastCache, decodeBody, fetchBytes } from "../fast.js";
 import {
     loadShells,
@@ -241,9 +252,36 @@ function auditLineups(): LineupRows[] {
         .map((l) => ({ name: l.name, channels: readChannelCache(l)?.channels ?? [] }));
 }
 
-function tunerState(snapshot: NonNullable<ReturnType<typeof loadTunerSnapshot>>) {
-    const rows = auditTuner(snapshot.channels, loadShells().shells, auditLineups());
-    return { url: snapshot.url, fetchedAt: snapshot.fetchedAt, rows };
+/** The user's countries, from their lineups, for ranking logos. */
+function homeCountries(): string[] {
+    const found = logoCountries(settings.lineups.map((l) => l.country));
+    return found.length ? found : ["US"];
+}
+
+/** The audit's logo lookup. A failed download only leaves the lookup out; the audit itself still works. */
+async function auditLogoFinder(wanted: boolean): Promise<{ find?: LogoFinder; error?: string }> {
+    if (!wanted) return {};
+    try {
+        const index = await loadLogoIndex();
+        const countries = homeCountries();
+        return { find: (name) => suggestLogo(index, name, countries) };
+    } catch (error) {
+        return { error: error instanceof Error ? error.message : String(error) };
+    }
+}
+
+function tunerState(
+    snapshot: NonNullable<ReturnType<typeof loadTunerSnapshot>>,
+    logos: Awaited<ReturnType<typeof auditLogoFinder>>,
+) {
+    const rows = auditTuner(snapshot.channels, loadShells().shells, auditLineups(), logos.find);
+    return {
+        url: snapshot.url,
+        fetchedAt: snapshot.fetchedAt,
+        rows,
+        logos: Boolean(logos.find),
+        logoError: logos.error,
+    };
 }
 
 async function body<T>(req: Request): Promise<T> {
@@ -283,19 +321,41 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             }
             saveTunerSnapshot(snapshot);
         }
-        return json(tunerState(snapshot));
+        return json(tunerState(snapshot, await auditLogoFinder(url.searchParams.get("logos") === "1")));
     }
     if (parts[0] === "tuner" && parts[1] === "apply" && method === "POST") {
         const snapshot = loadTunerSnapshot();
         if (!snapshot) return fail("Run the mTuner audit first.");
         const input = await body<TunerApply>(req);
-        const result = applyTuner(loadShells().shells, snapshot.channels, input, auditLineups());
+        const logos = await auditLogoFinder(input.logos === true);
+        const result = applyTuner(loadShells().shells, snapshot.channels, input, auditLineups(), logos.find);
         if (result.updated.length || result.created.length) saveShells(result.shells);
         console.log(
             `mTuner audit: updated ${result.updated.length} shell(s), created ${result.created.length}` +
                 (result.skipped.length ? `, skipped ${result.skipped.join("; ")}` : ""),
         );
-        return json({ applied: result, ...tunerState(snapshot), shellsData: shellsState() });
+        return json({ applied: result, ...tunerState(snapshot, logos), shellsData: shellsState() });
+    }
+
+    // Logos for shells: search iptv-org's list by channel name, or save an uploaded picture in /data/logos.
+    if (parts[0] === "logos" && method === "GET") {
+        const name = (url.searchParams.get("name") ?? "").trim();
+        if (!name) return fail("Enter a channel name to look for.");
+        try {
+            const index = await loadLogoIndex();
+            return json({ logos: findLogos(index, name, homeCountries()), fetchedAt: index.fetchedAt });
+        } catch (error) {
+            return fail(error instanceof Error ? error.message : String(error), 502);
+        }
+    }
+    if (parts[0] === "logos" && method === "POST") {
+        if (Number(req.headers.get("content-length")) > maxLogoBytes)
+            return fail("That logo is over 5 MB. Use a smaller picture.", 413);
+        try {
+            return json({ path: saveLogo(new Uint8Array(await req.arrayBuffer())) });
+        } catch (error) {
+            return fail(error instanceof Error ? error.message : String(error));
+        }
     }
 
     // Export / import of settings (lineups and options) and XML shells. Imports are checked in full first;
@@ -600,6 +660,16 @@ const server = Bun.serve({
                     "Content-Type": name.endsWith(".gz") ? "application/gzip" : "application/xml; charset=utf-8",
                     "Cache-Control": "no-cache",
                 },
+            });
+        }
+
+        // Uploaded logos are open too: guide.xml points TV apps at them.
+        if (url.pathname.startsWith("/logos/")) {
+            const name = url.pathname.slice("/logos/".length);
+            const path = join(logosDir, name);
+            if (!logoNamePattern.test(name) || !existsSync(path)) return new Response("Not found", { status: 404 });
+            return new Response(Bun.file(path), {
+                headers: { "Cache-Control": "max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" },
             });
         }
 

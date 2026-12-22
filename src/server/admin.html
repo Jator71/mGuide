@@ -491,6 +491,52 @@
             .providers {
                 margin-top: 10px;
             }
+            .logo-now {
+                height: 44px;
+                max-width: 120px;
+                object-fit: contain;
+                align-self: end;
+            }
+            .logo-panel {
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                padding: 10px;
+                margin-top: 10px;
+            }
+            .logo-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+                gap: 8px;
+                max-height: 460px;
+                overflow: auto;
+                margin-top: 10px;
+            }
+            button.logo-pick {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                padding: 8px;
+                font-size: 15px;
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+            button.logo-pick.chosen {
+                outline: 2px solid var(--ok);
+                outline-offset: -2px;
+            }
+            /* Mid-grey, so both white and black logos show. */
+            .logo-pick img,
+            .logo-now {
+                background: #7d8590;
+                border-radius: 4px;
+                padding: 4px;
+            }
+            .logo-pick img {
+                width: 100%;
+                height: 70px;
+                object-fit: contain;
+            }
             .shell-src td input,
             .shell-src td select {
                 max-width: 260px;
@@ -899,6 +945,11 @@ docker compose up -d --build</pre
                     <label>mTuner address <input id="tunerUrl" size="34" placeholder="http://192.168.0.4:5589" /></label>
                     <button id="tunerSave" style="align-self: end">Save</button>
                     <button class="primary" id="tunerRun" style="align-self: end">Run audit</button>
+                    <label
+                        style="flex-direction: row; display: flex; align-items: center; gap: 6px; align-self: end"
+                        title="For a shell with no logo of its own, when mTuner has none either. A logo set here is used instead of the one from the shell's source."
+                        ><input type="checkbox" id="tunerLogos" /> Look up missing logos (iptv-org)</label
+                    >
                     <span class="status muted" id="tunerStatus" style="align-self: end"></span>
                 </div>
                 <div class="muted" style="font-size: 15px; margin-top: 4px">
@@ -2014,6 +2065,7 @@ docker compose up -d --build</pre
                             "input",
                             change((t) => (shell.icon = t.value)),
                         );
+                        const logo = logoTools(shell, icon, locked);
                         const tuner = el("input", {
                             value: shell.tuner || "",
                             disabled: locked,
@@ -2085,6 +2137,9 @@ docker compose up -d --build</pre
                                 el("label", {}, "Mode ", mode),
                                 el("label", {}, "Number ", number),
                                 el("label", {}, "Logo URL ", icon),
+                                logo.preview,
+                                logo.find,
+                                logo.upload,
                                 el(
                                     "label",
                                     { title: "The mTuner channel this shell belongs to (its playlist channel-id)" },
@@ -2110,6 +2165,7 @@ docker compose up -d --build</pre
                                     " Active",
                                 ),
                             ),
+                            logo.panel,
                             el(
                                 "div",
                                 { className: "tablewrap", style: "margin-top: 10px" },
@@ -2218,6 +2274,143 @@ docker compose up -d --build</pre
                 shellsStatus(`Deleted ${label}.`, "ok");
                 // The audit table was drawn against the old shell list: redraw it so the channel shows as having no shell.
                 if (saved) refreshTunerAudit();
+            }
+            // A shell's logo: type a URL, upload a picture, or pick one found by name in iptv-org's list. Each just
+            // fills the Logo URL box; it is kept when the shells are saved.
+            function logoTools(shell, icon, locked) {
+                const preview = el("img", { className: "logo-now", alt: "Current logo", referrerPolicy: "no-referrer" });
+                preview.addEventListener("error", () => (preview.hidden = true));
+                preview.addEventListener("load", () => (preview.hidden = false));
+                const showPreview = () => {
+                    const url = icon.value.trim();
+                    preview.hidden = true;
+                    if (/^https?:\/\//i.test(url)) preview.src = url;
+                    else preview.removeAttribute("src");
+                };
+                icon.addEventListener("input", showPreview);
+                showPreview();
+                const setLogo = (url) => {
+                    icon.value = url;
+                    icon.dispatchEvent(new Event("input"));
+                };
+
+                const panel = el("div", { className: "logo-panel", hidden: true });
+                const info = el("span", { className: "muted" });
+                const query = el("input", { size: 26 });
+                const grid = el("div", { className: "logo-grid" });
+                let latest = 0;
+                const search = async () => {
+                    const name = query.value.trim();
+                    const mine = ++latest;
+                    grid.replaceChildren();
+                    if (!name) {
+                        info.textContent = "Type a channel name.";
+                        return;
+                    }
+                    info.className = "muted";
+                    info.textContent = "Looking…";
+                    try {
+                        const { logos } = await api("logos?name=" + encodeURIComponent(name));
+                        if (mine !== latest) return;
+                        info.textContent = logos.length
+                            ? "Click a logo to use it, then save the shells."
+                            : "No logos found. Try a shorter name, or upload your own.";
+                        grid.replaceChildren(...logos.map(pickButton));
+                    } catch (err) {
+                        if (mine !== latest) return;
+                        info.className = "bad";
+                        info.textContent = err.message;
+                    }
+                };
+                const pickButton = (l) => {
+                    const img = el("img", { alt: "", loading: "lazy", referrerPolicy: "no-referrer", src: l.url });
+                    const notes = [
+                        l.country,
+                        l.width && l.height ? `${l.width}×${l.height}` : "",
+                        l.format,
+                        l.feed ? `${l.feed} feed` : "",
+                        l.inUse ? "" : "old logo",
+                        l.closed ? "channel closed" : "",
+                    ];
+                    const button = el(
+                        "button",
+                        { type: "button", className: "logo-pick", title: l.url },
+                        img,
+                        el("span", { textContent: l.channel }),
+                        el("span", { className: "muted", textContent: notes.filter(Boolean).join(" · ") }),
+                    );
+                    img.addEventListener("error", () => {
+                        img.replaceWith(el("span", { className: "bad", textContent: "Picture won't load" }));
+                        button.disabled = true;
+                    });
+                    button.classList.toggle("chosen", l.url === icon.value.trim());
+                    button.addEventListener("click", () => {
+                        setLogo(l.url);
+                        for (const b of grid.children) b.classList.toggle("chosen", b === button);
+                    });
+                    return button;
+                };
+                const go = el("button", { type: "button", textContent: "Search" });
+                go.addEventListener("click", search);
+                query.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") search();
+                });
+                const close = el("button", { type: "button", textContent: "Close" });
+                close.addEventListener("click", () => (panel.hidden = true));
+                panel.append(el("div", { className: "row" }, query, go, close, info), grid);
+
+                const find = el("button", {
+                    type: "button",
+                    textContent: "Find logo",
+                    disabled: locked,
+                    style: "align-self: end",
+                    title: "Look this channel up in iptv-org's logo list",
+                });
+                find.addEventListener("click", () => {
+                    panel.hidden = !panel.hidden;
+                    if (panel.hidden) return;
+                    query.value = shell.name || "";
+                    search();
+                });
+
+                const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp" });
+                file.hidden = true;
+                const send = el("button", {
+                    type: "button",
+                    textContent: "Upload logo",
+                    disabled: locked,
+                    title: "Use your own picture (PNG, JPG, GIF or WebP, up to 5 MB)",
+                });
+                send.addEventListener("click", () => file.click());
+                file.addEventListener("change", async () => {
+                    const picked = file.files[0];
+                    file.value = "";
+                    if (!picked) return;
+                    shellsStatus("Uploading logo…");
+                    try {
+                        const res = await fetch("/api/logos", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/octet-stream" },
+                            body: picked,
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(data.error || res.statusText);
+                        // TV apps load the logo themselves, so it needs the full address of this server.
+                        setLogo(location.origin + data.path);
+                        const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+                        shellsStatus(
+                            local
+                                ? `Logo uploaded, but its address starts with ${location.hostname}, which other devices ` +
+                                      "can't open. Open this page by the server's IP address and upload it there."
+                                : "Logo uploaded. Save the shells to keep it.",
+                            local ? "warn" : "ok",
+                        );
+                    } catch (err) {
+                        shellsStatus("Logo not uploaded: " + err.message, "bad");
+                    }
+                });
+                const upload = el("span", { style: "align-self: end" }, send, file);
+                return { preview, find, upload, panel };
             }
             function sourceRow(shell, src, i, locked) {
                 const kind = sourceKind(src);
@@ -2488,9 +2681,16 @@ docker compose up -d --build</pre
                 $("#tunerStatus").className = "status " + kind;
                 $("#tunerStatus").textContent = text;
             };
+            // Logo lookup for the audit: off unless ticked (remembered in this browser).
+            $("#tunerLogos").checked = localStorage.getItem("mguide-tuner-logos") === "on";
+            $("#tunerLogos").addEventListener("change", () => {
+                localStorage.setItem("mguide-tuner-logos", $("#tunerLogos").checked ? "on" : "off");
+                Promise.resolve(tunerRefreshing).then(refreshTunerAudit);
+            });
             const tunerPickKey = (row, field) => row.channel.id + "|" + field;
             function setTunerData(data) {
                 tunerUi.rows = data.rows || [];
+                tunerUi.logos = Boolean(data.logos); // whether these rows include looked-up logos
                 tunerUi.picks = new Map();
                 tunerUi.creates = new Set();
                 // Empty shell fields are ticked by default; replacing an existing value needs the user's tick.
@@ -2513,8 +2713,11 @@ docker compose up -d --build</pre
             var tunerRefreshing;
             function refreshTunerAudit() {
                 if ($("#tunerResults").classList.contains("hidden") || tunerRefreshing) return;
-                tunerRefreshing = api("tuner/audit")
-                    .then(setTunerData)
+                tunerRefreshing = api("tuner/audit" + ($("#tunerLogos").checked ? "?logos=1" : ""))
+                    .then((data) => {
+                        setTunerData(data);
+                        if (data.logoError) tunerStatus(data.logoError, "warn");
+                    })
                     .catch(() => {})
                     .finally(() => (tunerRefreshing = undefined));
             }
@@ -2536,7 +2739,7 @@ docker compose up -d --build</pre
                 !value
                     ? el("em", { className: "muted", textContent: "(empty)" })
                     : field === "icon"
-                      ? el("img", { src: value, alt: "", title: value, style: "height: 24px; vertical-align: middle" })
+                      ? el("img", { src: value, alt: "", title: value, referrerPolicy: "no-referrer", style: "height: 24px; vertical-align: middle" })
                       : el("code", { textContent: value });
             function drawTuner() {
                 const body = $("#tunerBody");
@@ -2591,12 +2794,17 @@ docker compose up -d --build</pre
                                         [
                                             `mTuner ID ${c.id}`,
                                             c.number ? `number ${c.number}` : "no number (none in mTuner)",
-                                            c.logo ? "logo" : "no logo (none in mTuner)",
+                                            c.logo
+                                                ? "logo"
+                                                : row.foundLogo
+                                                  ? "logo from iptv-org (below)"
+                                                  : "no logo (none in mTuner)",
                                             c.gracenote && `Gracenote ID ${c.gracenote}`,
                                         ]
                                             .filter(Boolean)
                                             .join(", "),
                                 }),
+                                row.foundLogo ? tunerValue("icon", row.foundLogo) : "",
                             );
                         } else {
                             shellCell = el(
@@ -2634,6 +2842,7 @@ docker compose up -d --build</pre
                                         tunerValue(f.field, f.shell),
                                         " → ",
                                         tunerValue(f.field, f.tuner),
+                                        f.lookedUp ? el("span", { className: "muted", textContent: " from iptv-org" }) : "",
                                     ),
                                 );
                             }
@@ -2675,8 +2884,11 @@ docker compose up -d --build</pre
                     const address = $("#tunerUrl").value.trim();
                     if (address !== (state?.settings?.tunerUrl || ""))
                         renderState(await api("settings", { method: "PUT", body: { tunerUrl: address } }));
-                    setTunerData(await api("tuner/audit?refresh=1"));
-                    tunerStatus("");
+                    const data = await api(
+                        "tuner/audit?refresh=1" + ($("#tunerLogos").checked ? "&logos=1" : ""),
+                    );
+                    setTunerData(data);
+                    tunerStatus(data.logoError || "", data.logoError ? "warn" : "muted");
                 } catch (err) {
                     tunerStatus(err.message, "bad");
                 }
@@ -2700,7 +2912,7 @@ docker compose up -d --build</pre
                     return;
                 }
                 try {
-                    const data = await api("tuner/apply", { method: "POST", body: { update, create } });
+                    const data = await api("tuner/apply", { method: "POST", body: { update, create, logos: tunerUi.logos } });
                     setTunerData(data);
                     if (data.shellsData) setShellData(data.shellsData);
                     const a = data.applied;
