@@ -287,6 +287,7 @@ export function buildShell(
         stationGenres: pick((c) => (c.stationGenres?.length ? c.stationGenres : undefined)) ?? [],
         stationFilters: pick((c) => (c.stationFilters?.length ? c.stationFilters : undefined)) ?? [],
         thumbnail: shell.icon || pick((c) => c.thumbnail) || null,
+        ...(shell.icon ? { ownLogo: true } : {}),
     };
     result.programmes = events.length;
     return { channel, result };

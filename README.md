@@ -88,6 +88,13 @@ build. Shells are saved in `./data/shells.yml`, which you can also edit by hand 
 they use in `guide.xml`, and are also written on their own to `shells.xml(.gz)`. Without
 a `shells.yml`, builds are exactly as before.
 
+A shell uses its best source's logo unless you give it one: paste a **Logo URL**, press
+**Upload logo** (PNG, JPG, GIF or WebP; kept in `./data/logos` and served at `/logos/` without a
+password), or press **Find logo** to pick one from the
+[iptv-org](https://github.com/iptv-org/api#logos) list. Upload while the admin page is open at
+the server's IP address, because that address goes into the guide for your TV apps to use. The
+shells export holds logo addresses, not the uploaded pictures, so back up `./data/logos` too.
+
 ## Finding the exact lineup IDs Gracenote uses
 
 Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:

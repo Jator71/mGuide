@@ -1,5 +1,18 @@
 # Changelog
 
+# mGuide v0.2.5 (2026-12-22)
+
+- Each XML shell can have its own logo in three ways: paste a Logo URL (as before), press **Upload logo** to use your
+  own picture, or press **Find logo** to search the [iptv-org](https://github.com/iptv-org/api#logos) logo list by
+  channel name and click the one you want. A preview shows next to the Logo URL box. A logo you set is never replaced
+  unless you pick or tick a new one.
+- Uploads (PNG, JPG, GIF or WebP, up to 5 MB) are kept in `data/logos` and served at `/logos/`, without a password so
+  TV apps can load them. Upload from the server's IP address, not `localhost`: the address becomes part of the logo URL.
+- The mTuner audit has a "Look up missing logos (iptv-org)" box, off by default. It offers a logo when neither the
+  shell nor mTuner has one and exactly one channel in your lineups' countries has that name.
+- iptv-org's list is downloaded the first time it's needed and refreshed weekly; if that fails, the saved copy is used.
+- A logo URL set on a shell keeps its query string (`?...`) in the guide file.
+
 # mGuide v0.2.4 (2026-12-21)
 
 - The mCast audit is now the **mTuner audit** (mCast was renamed mTuner). It reads mTuner's playlist at the saved
