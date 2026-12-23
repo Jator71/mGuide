@@ -1,5 +1,10 @@
 # Changelog
 
+# mGuide v0.2.6 (2026-12-22)
+
+- Guide files: the Uncompressed Guide address is now shown in the same frame as the Compressed Guide address, as plain
+  text instead of a link. Its Copy button works as before.
+
 # mGuide v0.2.5 (2026-12-22)
 
 - Each XML shell can have its own logo in three ways: paste a Logo URL (as before), press **Upload logo** to use your
