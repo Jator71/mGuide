@@ -281,10 +281,6 @@
                 gap: 8px;
                 flex-wrap: wrap;
             }
-            a.url {
-                color: var(--accent);
-                word-break: break-all;
-            }
             .copy-btn {
                 padding: 2px 10px;
                 font-size: 15px;
@@ -605,7 +601,7 @@ docker compose up -d --build</pre
                         </div>
                         <div class="muted" style="margin: 10px 0 6px">Uncompressed Guide:</div>
                         <div class="url-row">
-                            <a class="url" id="mainUrlXml" href="#"></a>
+                            <code class="url" id="mainUrlXml"></code>
                             <button class="copy-btn" type="button" data-copy="mainUrlXml" title="Copy this link">
                                 Copy
                             </button>
@@ -1169,7 +1165,6 @@ docker compose up -d --build</pre
                 const base = location.origin;
                 $("#mainUrl").textContent = `${base}/xmltv/${state.mergedName}.xml.gz`;
                 $("#mainUrlXml").textContent = `${base}/xmltv/${state.mergedName}.xml`;
-                $("#mainUrlXml").href = `/xmltv/${state.mergedName}.xml`;
                 $("#runPill").textContent = s.running
                     ? "building guide…"
                     : s.lastOk
