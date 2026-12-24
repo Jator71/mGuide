@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanLineup, cleanSettings, lineupsFromYaml } from "./store.js";
-import { isSelected, selectionSet, type ChannelRow } from "./channels.js";
+import { isSelected, selectionSet, toListingConfig, type ChannelRow } from "./channels.js";
 import { lineupFileName, slug } from "./runner.js";
 
 describe("lineupsFromYaml", () => {
@@ -137,5 +137,13 @@ describe("cleanLineup", () => {
         expect(cleanLineup({ source: "lg", refreshHours: 6 }).refreshHours).toBe(6);
         expect(cleanLineup({ id: "abc", source: "lg" }).refreshHours).toBeUndefined();
         expect(cleanLineup({ source: "pluto" }).refreshHours).toBeUndefined();
+    });
+});
+
+describe("Schedules Direct lineups", () => {
+    it("keep their own lineup ID, antenna ones too", () => {
+        const lineup = cleanLineup({ source: "schedulesdirect", name: "Antenna", lineupId: "CAN-OTA-K1A0B1" });
+        expect(lineup).toMatchObject({ lineupId: "CAN-OTA-K1A0B1", country: "CAN" });
+        expect(toListingConfig(lineup).lineupId).toBe("CAN-OTA-K1A0B1");
     });
 });

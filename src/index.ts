@@ -6,6 +6,7 @@ import { fetchPlexChannels, getPlexListings, getPlexToken } from "./plex.js";
 import { getPlutoListings, openPlutoSession, selectPlutoChannels } from "./pluto.js";
 import { fetchProviders, formatProviders } from "./providers.js";
 import { fastSources, fetchFastChannels, getFastListings, isFastSource } from "./fast.js";
+import { fetchSdChannels, getSdListings, sdAccountFromEnv } from "./schedulesdirect.js";
 import { buildXmltv } from "./xmltv.js";
 import { getConfig, type ListingConfig } from "./config.js";
 import { mergeListings, type MergeListingInput } from "./merge.js";
@@ -25,7 +26,8 @@ Options:
 --channels=LIST         Only keep these channels: call signs, numbers, IDs or names, comma separated
 --listChannels          Print the channels of each listing (use it to build --channels) and exit
 --source=SRC            gracenote (default), plex, pluto, stirr, lg, tcl, xumo, samsung, localnow, rakuten
-                        or xmltv (free streaming channels; xmltv needs --url)
+                        or xmltv (free streaming channels; xmltv needs --url), or schedulesdirect (paid; needs
+                        --lineupId and the SD_USERNAME and SD_PASSWORD environment variables)
 --url=URL               XMLTV file to read for --source=xmltv
 --plexToken=TOKEN       Plex token for --source=plex (default: anonymous token)
 --timespan=NUM          Timespan in hours (up to 360 = 15 days, default: 72)
@@ -77,6 +79,12 @@ async function findLineups(listings: ListingConfig[]) {
     }
 }
 
+function requireSdEnv() {
+    const account = sdAccountFromEnv();
+    if (!account) throw new Error("Set SD_USERNAME and SD_PASSWORD to use Schedules Direct");
+    return account;
+}
+
 async function fetchListing(listing: ListingConfig): Promise<GridApiResponse> {
     if (listing.source === "plex") {
         return getPlexListings(listing);
@@ -86,6 +94,9 @@ async function fetchListing(listing: ListingConfig): Promise<GridApiResponse> {
     }
     if (isFastSource(listing.source)) {
         return getFastListings(listing);
+    }
+    if (listing.source === "schedulesdirect") {
+        return getSdListings(listing, requireSdEnv());
     }
 
     const data = await getTVListingsWithLookup(listing);
@@ -121,6 +132,10 @@ async function listChannels(listings: ListingConfig[]) {
             for (const channel of [...channels].sort((a, b) => a.title.localeCompare(b.title))) {
                 console.log(channel.title);
             }
+        } else if (listing.source === "schedulesdirect") {
+            const channels = (await fetchSdChannels(requireSdEnv(), listing.lineupId)).map((c) => c.channel);
+            console.log(`Channels in ${label} (${channels.length}):`);
+            console.log(formatChannelList({ channels }));
         } else {
             const data = await getTVListingsWithLookup({ ...listing, timespan: "6" });
             console.log(`Channels in ${label} (${data.channels.length}):`);

@@ -6,7 +6,7 @@ import { UserAgent } from "./useragents.js";
 import { artworkChoices, isArtwork, type Artwork } from "./artwork.js";
 import type { DedupeMode } from "./merge.js";
 
-const validCountries = [
+export const validCountries = [
     "ABW",
     "AIA",
     "ARG",
@@ -70,6 +70,7 @@ const listingSpecificEnvVars = [
 
 export const listingSources = [
     "gracenote",
+    "schedulesdirect",
     "plex",
     "pluto",
     "stirr",
@@ -98,7 +99,7 @@ export interface XmltvOptions {
 
 export interface ListingConfig extends XmltvOptions {
     name?: string;
-    /** Where guide data comes from: Gracenote (default), Plex or Pluto TV free channels. */
+    /** Where guide data comes from: Gracenote (default), Schedules Direct, Plex, Pluto TV, ... */
     source: ListingSource;
     /**
      * Keep only these channels (call sign, channel number, channel ID or
@@ -298,12 +299,9 @@ const ListingConfigSchema = v.pipe(
         sortname: booleanConfigField(false),
     }),
     v.transform((input): ListingConfig => {
-        const lineupId = normalizeLineupId(
-            input.lineupId === undefined || input.lineupId === ""
-                ? `${input.country}-lineupId-DEFAULT`
-                : input.lineupId,
-            input.country,
-        );
+        const givenId = input.lineupId || `${input.country}-lineupId-DEFAULT`;
+        // Schedules Direct's antenna lineups (USA-OTA-90210) are real IDs there, so they stay as they are.
+        const lineupId = input.source === "schedulesdirect" ? givenId : normalizeLineupId(givenId, input.country);
 
         return {
             ...input,

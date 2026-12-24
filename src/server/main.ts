@@ -59,6 +59,14 @@ import {
     saveLogo,
     suggestLogo,
 } from "./logos.js";
+import {
+    changeSdLineup,
+    findSdLineups,
+    hashSdPassword,
+    listSdLineups,
+    SchedulesDirectError,
+} from "../schedulesdirect.js";
+import { deleteSdAccount, loadSdAccount, requireSdAccount, saveSdAccount } from "./sdaccount.js";
 import { clearFastCache, decodeBody, fetchBytes } from "../fast.js";
 import {
     loadShells,
@@ -290,6 +298,45 @@ async function body<T>(req: Request): Promise<T> {
     } catch {
         return {} as T;
     }
+}
+
+/** Schedules Direct: signing in, and the lineups in the account. The page only ever gets the user name back. */
+async function handleSchedulesDirect(req: Request, url: URL, what: string | undefined): Promise<Response> {
+    const method = req.method;
+    const accountState = async () => {
+        const account = loadSdAccount();
+        return json({
+            username: account?.username ?? null,
+            lineups: account ? await listSdLineups(account) : [],
+        });
+    };
+    if (!what && method === "GET") return accountState();
+    if (!what && method === "PUT") {
+        const input = await body<{ username?: string; password?: string }>(req);
+        const username = (input.username ?? "").trim();
+        if (!username || !input.password) return fail("Enter your Schedules Direct user name and password.");
+        const account = { username, passwordHash: hashSdPassword(input.password) };
+        const lineups = await listSdLineups(account); // refuses a wrong password, so only a working one is saved
+        saveSdAccount(account);
+        console.log("Signed in to Schedules Direct");
+        return json({ username, lineups });
+    }
+    if (!what && method === "DELETE") {
+        deleteSdAccount();
+        console.log("Signed out of Schedules Direct");
+        return accountState();
+    }
+    if (what === "find" && method === "GET") {
+        const q = url.searchParams;
+        return json(await findSdLineups(requireSdAccount(), q.get("country") ?? "", q.get("postalCode") ?? ""));
+    }
+    if (what === "lineups" && (method === "PUT" || method === "DELETE")) {
+        const { lineupId } = await body<{ lineupId?: string }>(req);
+        if (!lineupId) return fail("Pick a lineup.");
+        await changeSdLineup(requireSdAccount(), lineupId, method === "PUT" ? "add" : "remove");
+        return accountState();
+    }
+    return fail("Not found", 404);
 }
 
 async function handleApi(req: Request, url: URL): Promise<Response> {
@@ -550,6 +597,15 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         }
     }
 
+    if (parts[0] === "schedulesdirect") {
+        try {
+            return await handleSchedulesDirect(req, url, parts[1]);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            return fail(message, error instanceof SchedulesDirectError ? 502 : 400);
+        }
+    }
+
     // Every lineup's channels in one list (the "All channels" view).
     if (parts[0] === "channels" && method === "GET") {
         const refresh = url.searchParams.get("refresh") === "1";
@@ -595,6 +651,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         const id = parts[1];
         if (!id && method === "POST") {
             const lineup = cleanLineup({ ...(await body<Partial<Lineup>>(req)), id: undefined });
+            if (lineup.source === "schedulesdirect" && !lineup.lineupId) return fail("Pick a Schedules Direct lineup.");
             persist({ ...settings, lineups: [...settings.lineups, lineup] });
             return json({ lineup, ...publicState() });
         }

@@ -11,6 +11,7 @@ import { getPlexListings } from "../plex.js";
 import { getPlutoListings } from "../pluto.js";
 import { getFastListings, isFastSource } from "../fast.js";
 import { getTVListingsWithLookup, type Channel, type GridApiResponse } from "../tvlistings.js";
+import { getSdListings } from "../schedulesdirect.js";
 import { mergeListings, type MergeListingInput } from "../merge.js";
 import { buildXmltv } from "../xmltv.js";
 import {
@@ -26,6 +27,7 @@ import {
 } from "../shells.js";
 import { assignShellIds, loadExtraSources, loadShells, saveShellIds } from "./shellstore.js";
 import { isSelected, readChannelCache, selectionSet, toListingConfig, type ChannelRow } from "./channels.js";
+import { requireSdAccount } from "./sdaccount.js";
 import { dataDir, outputDir, writeAtomic, type Lineup, type Settings } from "./store.js";
 
 export const mergedName = "guide";
@@ -65,6 +67,8 @@ export interface LineupState {
     misses?: number;
     /** What the download covered; a change (ticks, days, lineup IDs) makes it due again. */
     signature?: string;
+    /** The last download was missing something the source was still preparing. */
+    incomplete?: boolean;
 }
 
 /**
@@ -138,6 +142,8 @@ async function fetchLineup(lineup: Lineup, settings: Settings): Promise<GridApiR
     if (config.source === "plex") return getPlexListings(config);
     if (config.source === "pluto") return getPlutoListings(config);
     if (isFastSource(config.source)) return getFastListings(config);
+    if (config.source === "schedulesdirect")
+        return getSdListings(config, requireSdAccount(), join(cacheDir, "schedulesdirect.json"));
 
     const data = await getTVListingsWithLookup(config);
     const { data: filtered, unmatched } = filterChannels(data, config.channels);
@@ -283,7 +289,7 @@ export function lineupNextAt(lineup: Lineup, settings: Settings, state: LineupSt
     if (state.ok === false && state.attemptedAt) {
         return Date.parse(state.attemptedAt) + Math.min(1, hours) * 3600_000;
     }
-    return Date.parse(state.fetchedAt) + hours * 3600_000;
+    return Date.parse(state.fetchedAt) + (state.incomplete ? Math.min(1, hours) : hours) * 3600_000;
 }
 
 /**
@@ -439,6 +445,7 @@ export async function runGuide(
                     error: undefined,
                     fetchedAt: state.attemptedAt,
                     signature: lineupSignature(lineup, settings),
+                    incomplete: data.incomplete,
                 });
                 const programmes = countProgrammes(data);
                 state.misses = programmes > 0 ? 0 : (state.misses ?? 0) + 1;
@@ -577,7 +584,7 @@ export async function runShells(
     };
     const assigned = assignShellIds(loaded, (s) => {
         const lineup = s.lineup ? findLineup(s.lineup) : undefined;
-        if (lineup?.source !== "gracenote") return undefined;
+        if (lineup?.source !== "gracenote" && lineup?.source !== "schedulesdirect") return undefined;
         const id = findChannel(lineupData.get(lineup.id), s.channel)?.channelId;
         return id && /^\d+$/.test(id) ? id : undefined;
     });
