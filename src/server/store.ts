@@ -6,10 +6,11 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parse } from "yaml";
-import { listingSources, type ListingSource } from "../config.js";
+import { listingSources, validCountries, type ListingSource } from "../config.js";
 
 export const sourceLabels: Record<ListingSource, string> = {
     gracenote: "Gracenote",
+    schedulesdirect: "Schedules Direct",
     plex: "Plex",
     pluto: "Pluto TV",
     stirr: "Stirr",
@@ -32,8 +33,9 @@ export interface Lineup {
     name: string;
     source: ListingSource;
     enabled: boolean;
-    /** Gracenote only. */
+    /** Gracenote and Schedules Direct (each has its own IDs). */
     lineupId?: string;
+    /** Gracenote only. */
     headendId?: string;
     device?: string;
     country: string;
@@ -121,6 +123,11 @@ export function cleanLineup(input: Partial<Lineup>): Lineup {
         lineup.lineupId = str(input.lineupId) || `${lineup.country}-lineupId-DEFAULT`;
         if (str(input.headendId)) lineup.headendId = str(input.headendId);
         if (str(input.device)) lineup.device = str(input.device);
+    }
+    if (source === "schedulesdirect") {
+        lineup.lineupId = str(input.lineupId);
+        const country = lineup.lineupId.slice(0, 3);
+        if ((validCountries as readonly string[]).includes(country)) lineup.country = country;
     }
     return lineup;
 }

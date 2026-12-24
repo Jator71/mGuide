@@ -120,7 +120,8 @@ describe("mTuner audit", () => {
     });
 
     it("reads shells.yml files saved before mCast became mTuner", () => {
-        const text = "shells:\n  - id: '32645'\n    name: ESPN\n    mcast: espn\n    sources: [{ lineup: L, channel: '1' }]\n";
+        const text =
+            "shells:\n  - id: '32645'\n    name: ESPN\n    mcast: espn\n    sources: [{ lineup: L, channel: '1' }]\n";
         expect(parseShells(text).shells[0]!.tuner).toBe("espn");
         expect(serializeShells(parseShells(text).shells)).toContain("tuner: espn");
         expect(cleanSettings({ mcastUrl: " http://h:5589 " } as never).tunerUrl).toBe("http://h:5589");
@@ -150,7 +151,10 @@ describe("mTuner audit", () => {
             },
         ]);
         const lineups = [
-            { name: "Stirr", channels: [{ id: "170", name: "Wine, Watches & Whiskey", number: "170", gracenoteId: "" }] },
+            {
+                name: "Stirr",
+                channels: [{ id: "170", name: "Wine, Watches & Whiskey", number: "170", gracenoteId: "" }],
+            },
         ];
         expect(auditTuner(channels, [], lineups)[0]!.sources).toEqual([
             { lineup: "Stirr", channel: "170", label: "Stirr / 170 Wine, Watches & Whiskey" },

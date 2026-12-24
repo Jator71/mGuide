@@ -39,6 +39,19 @@ describe("per-lineup refresh", () => {
         expect(runner.lineupNextAt(a!, settings, { fetchedAt, ok: true, signature: "old" })).toBe(0);
     });
 
+    it("checks again within the hour when the source was still preparing listings", () => {
+        const [a] = settings.lineups;
+        const fetchedAt = "2026-12-14T00:00:00.000Z";
+        const state = { fetchedAt, ok: true, signature: runner.lineupSignature(a!, settings), incomplete: true };
+        expect(runner.lineupNextAt(a!, settings, state)).toBe(Date.parse(fetchedAt) + 3600_000);
+    });
+
+    it("says how to sign in when a Schedules Direct lineup has no account", async () => {
+        const sd = { id: "s", name: "SD", source: "schedulesdirect", lineupId: "USA-NY1-X", selected: ["1"] };
+        const result = await runner.runGuide(store.cleanSettings({ lineups: [sd] as never }), {});
+        expect(result.results[0]!.error).toContain("sign in");
+    });
+
     it("downloads only due lineups and reuses the last download for the others", async () => {
         const now = Date.UTC(2026, 11, 14, 3, 30);
         const fetchMock = vi.fn(async (url: string) => new Response(xml(url.includes("a.example") ? "A1" : "B1")));

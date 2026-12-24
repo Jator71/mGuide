@@ -67,6 +67,8 @@ export interface Channel {
 
 export interface GridApiResponse {
     channels: Channel[];
+    /** The source is still preparing part of this, so it is worth asking again soon. */
+    incomplete?: boolean;
 }
 
 interface RawGridApiResponse {

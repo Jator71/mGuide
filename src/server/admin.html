@@ -636,6 +636,7 @@ docker compose up -d --build</pre
                         >Source
                         <select id="newSource">
                             <option value="gracenote">Gracenote (cable, satellite, antenna)</option>
+                            <option value="schedulesdirect">Schedules Direct (paid account)</option>
                             <option value="plex">Plex free channels</option>
                             <option value="pluto">Pluto TV</option>
                             <option value="stirr">Stirr</option>
@@ -683,6 +684,32 @@ docker compose up -d --build</pre
                         source instead (locked shells are left alone).
                     </div>
                 </div>
+                <div id="sdFields" class="hidden" style="margin-top: 12px">
+                    <div class="row" id="sdSignIn">
+                        <label>User name <input id="sdUser" autocomplete="off" /></label>
+                        <label>Password <input id="sdPassword" type="password" autocomplete="new-password" /></label>
+                        <button id="sdSave" style="align-self: end">Sign in</button>
+                    </div>
+                    <div id="sdAccount" class="hidden">
+                        <div class="row">
+                            <span>Signed in as <b id="sdName"></b></span>
+                            <button id="sdSignOut">Sign out</button>
+                        </div>
+                        <div id="sdMine" class="providers"></div>
+                        <div class="row" style="margin-top: 12px">
+                            <label>Country <input id="sdCountry" value="USA" size="5" maxlength="3" /></label>
+                            <label>ZIP / postal code <input id="sdZip" size="8" /></label>
+                            <button id="sdFind" style="align-self: end">Find other lineups</button>
+                        </div>
+                        <div id="sdFound" class="providers"></div>
+                    </div>
+                    <div id="sdMsg" class="muted" style="margin-top: 6px"></div>
+                    <div class="muted" style="font-size: 15px; margin-top: 6px">
+                        Schedules Direct is a paid listings service. The lineups in your account are shared by every app
+                        that uses it, and it limits how many you can add in a day. mGuide keeps a scrambled form of your
+                        password in your data folder, and leaves it out of exports.
+                    </div>
+                </div>
                 <div id="gracenoteFields" style="margin-top: 12px">
                     <div class="row">
                         <label>Country <input id="newCountry" value="USA" size="5" /></label>
@@ -699,7 +726,7 @@ docker compose up -d --build</pre
                         For antenna (OTA) channels, pick the "Antenna" row or use lineup ID USA-OTA plus your ZIP.
                     </div>
                 </div>
-                <div class="row" style="margin-top: 12px">
+                <div class="row" id="addRow" style="margin-top: 12px">
                     <button class="primary" id="addLineup">Add lineup</button><span id="addMsg" class="bad"></span>
                 </div>
             </section>
@@ -1440,7 +1467,7 @@ docker compose up -d --build</pre
                         $(".name", root).textContent = next.name;
                         $(".source", root).textContent = sourceLabel[next.source] || next.source;
                         $(".detail", root).textContent =
-                            next.source === "gracenote"
+                            next.source === "gracenote" || next.source === "schedulesdirect"
                                 ? `${next.lineupId}${next.headendId ? " · headend " + next.headendId : ""}${next.device ? " · device " + next.device : ""}${next.postalCode && next.postalCode !== "-" ? " · " + next.postalCode : ""}`
                                 : next.url || "";
                         $(".off", root).classList.toggle("hidden", next.enabled);
@@ -1685,7 +1712,133 @@ docker compose up -d --build</pre
             $("#newSource").addEventListener("change", () => {
                 $("#gracenoteFields").classList.toggle("hidden", $("#newSource").value !== "gracenote");
                 $("#urlFields").classList.toggle("hidden", $("#newSource").value !== "xmltv");
+                // Schedules Direct lineups are added from their own list.
+                const sd = $("#newSource").value === "schedulesdirect";
+                $("#sdFields").classList.toggle("hidden", !sd);
+                $("#addRow").classList.toggle("hidden", sd);
+                if (sd) sdRun("Loading…", () => api("schedulesdirect").then(renderSd));
             });
+
+            // ---------- Schedules Direct ----------
+            const sdMessage = (text, cls = "muted") => {
+                $("#sdMsg").textContent = text;
+                $("#sdMsg").className = cls;
+            };
+            /** Runs one step, showing what it is doing and then what it returned (or what went wrong). */
+            async function sdRun(doing, step) {
+                sdMessage(doing);
+                try {
+                    const done = await step();
+                    sdMessage(typeof done === "string" ? done : "", "ok");
+                } catch (err) {
+                    sdMessage(err.message, "bad");
+                }
+            }
+            function sdTable(lineups, buttons) {
+                const head = ["Lineup", "Type", "Location", "Lineup ID", ""];
+                return el(
+                    "div",
+                    { className: "tablewrap" },
+                    el(
+                        "table",
+                        {},
+                        el("thead", {}, el("tr", {}, ...head.map((h) => el("th", { textContent: h })))),
+                        el(
+                            "tbody",
+                            {},
+                            ...lineups.map((l) =>
+                                el(
+                                    "tr",
+                                    {},
+                                    ...[l.name, l.transport, l.location, l.lineupId].map((t) =>
+                                        el("td", { textContent: t }),
+                                    ),
+                                    el("td", {}, ...buttons(l)),
+                                ),
+                            ),
+                        ),
+                    ),
+                );
+            }
+            const sdButton = (textContent, doing, step) => {
+                const button = el("button", { textContent });
+                button.style.marginRight = "6px";
+                button.addEventListener("click", () => sdRun(doing, step));
+                return button;
+            };
+            function renderSd(account) {
+                $("#sdSignIn").classList.toggle("hidden", Boolean(account.username));
+                $("#sdAccount").classList.toggle("hidden", !account.username);
+                $("#sdName").textContent = account.username || "";
+                $("#sdMine").replaceChildren(
+                    account.lineups.length
+                        ? sdTable(account.lineups, (l) => [
+                              sdButton("Add to mGuide", "Adding…", () => sdAddLineup(l)),
+                              sdButton("Remove from account", "Removing…", async () => {
+                                  const question = `Remove "${l.name}" from your Schedules Direct account? Other apps that use the account, such as mSuite, lose it too.`;
+                                  if (!confirm(question)) return;
+                                  renderSd(
+                                      await api("schedulesdirect/lineups", {
+                                          method: "DELETE",
+                                          body: { lineupId: l.lineupId },
+                                      }),
+                                  );
+                              }),
+                          ])
+                        : el("span", { className: "muted", textContent: "No lineups in your account yet. Find yours below." }),
+                );
+            }
+            async function sdAddLineup(l) {
+                const same = (x) => x.source === "schedulesdirect" && x.lineupId === l.lineupId;
+                if (state.settings.lineups.some(same)) return `${l.name} is already in mGuide.`;
+                // Shells point at lineups by name, so the new one gets a name no other lineup has.
+                const taken = new Set(state.settings.lineups.map((x) => x.name.trim().toLowerCase()));
+                const base = $("#newName").value.trim() || l.name;
+                let name = base;
+                for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+                const body = { source: "schedulesdirect", name, lineupId: l.lineupId };
+                const result = await api("lineups", { method: "POST", body });
+                renderState(result);
+                masterInvalidate();
+                $("#newName").value = "";
+                const panel = panels.get(result.lineup.id);
+                if (panel) {
+                    panel.root.open = true;
+                    panel.root.scrollIntoView({ behavior: "smooth" });
+                }
+                return `Added "${name}". Tick its channels under Lineups, then save.`;
+            }
+            $("#sdSave").addEventListener("click", () =>
+                sdRun("Signing in…", async () => {
+                    const body = { username: $("#sdUser").value, password: $("#sdPassword").value };
+                    renderSd(await api("schedulesdirect", { method: "PUT", body }));
+                    $("#sdPassword").value = "";
+                }),
+            );
+            $("#sdSignOut").addEventListener("click", () =>
+                sdRun("Signing out…", async () => {
+                    if (!confirm("Sign out? Schedules Direct lineups in mGuide stop updating until you sign in.")) return;
+                    $("#sdFound").replaceChildren();
+                    renderSd(await api("schedulesdirect", { method: "DELETE" }));
+                }),
+            );
+            $("#sdFind").addEventListener("click", () =>
+                sdRun("Looking up lineups…", async () => {
+                    const q = new URLSearchParams({ country: $("#sdCountry").value, postalCode: $("#sdZip").value });
+                    const found = await api("schedulesdirect/find?" + q);
+                    $("#sdFound").replaceChildren(
+                        found.length
+                            ? sdTable(found, (l) => [
+                                  sdButton("Add to account", "Adding…", async () => {
+                                      const body = { lineupId: l.lineupId };
+                                      renderSd(await api("schedulesdirect/lineups", { method: "PUT", body }));
+                                      return `Added ${l.name} to your account. Now press Add to mGuide next to it.`;
+                                  }),
+                              ])
+                            : el("span", { className: "muted", textContent: "No lineups found there." }),
+                    );
+                }),
+            );
             $("#findLineups").addEventListener("click", async () => {
                 const box = $("#providers");
                 box.replaceChildren(el("span", { className: "muted", textContent: "Looking up lineups…" }));

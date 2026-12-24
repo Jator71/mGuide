@@ -43,6 +43,10 @@ Open `http://<server-ip>:3322/` and:
   so they use XMLTV files that community projects publish and refresh daily (LG uses one as a fallback).
 - **Lineups**: open one to see its channels (name, number, Gracenote ID, key/call sign) and tick
   the ones to include. Lineups with nothing ticked are skipped.
+- **Schedules Direct** (optional, needs a [paid account](https://www.schedulesdirect.org/)): pick it under
+  **Add a lineup**, sign in, and press **Add to mGuide** next to a lineup in your account. If yours isn't there,
+  find it by ZIP / postal code and add it to the account first. mGuide only downloads the channels you tick (or use
+  in a shell), and after the first time only what changed. Its listings come without programme pictures.
 - **Build guide now** runs a build right away; otherwise it follows the schedule.
 
 Each build writes `guide.xml` and `guide.xml.gz` (all lineups merged) plus one file per lineup:
@@ -124,6 +128,8 @@ In YAML, `channels` can be a list. With Docker, use the `CHANNELS` environment v
 Plex's free live channels aren't in Gracenote either. Set `source: plex` (or `--source=plex`, `SOURCE=plex`) to fetch their guide from Plex instead, and use `channels` to pick channels by name; `--listChannels` lists them all. A Plex token is optional (`plexToken`, `PLEX_TOKEN`); without one zap2xml asks Plex for an anonymous token.
 
 Pluto TV works the same way with `source: pluto` (no token needed). Its channels can be picked by name or Pluto channel number.
+
+Schedules Direct works with `source: schedulesdirect`, its own lineup ID as `lineupId` (for example `USA-NY12345-X`), and your account in the `SD_USERNAME` and `SD_PASSWORD` environment variables.
 
 ```yaml
 listings:

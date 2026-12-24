@@ -1,5 +1,17 @@
 # Changelog
 
+# mGuide v0.3.0 (2026-12-24)
+
+- New lineup source: **Schedules Direct** (needs a paid account). Under Add a lineup, pick Schedules Direct, sign in,
+  and press **Add to mGuide** next to a lineup in your account. You can also find lineups by ZIP / postal code and add
+  them to, or remove them from, the account there.
+- Only ticked channels (and channels shells use) are downloaded, and after the first time only the days and programmes
+  that changed. When Schedules Direct is still preparing listings, that lineup is checked again within the hour.
+- Its station IDs are Gracenote IDs, so shells and the mTuner audit match its channels like Gracenote's.
+- The account is kept in `data/schedulesdirect.json` with a SHA-1 of the password, not the password itself. It is not
+  part of settings exports, so sign in again after importing settings on another server.
+- Schedules Direct programmes have no pictures: theirs only open while signed in.
+
 # mGuide v0.2.6 (2026-12-22)
 
 - Guide files: the Uncompressed Guide address is now shown in the same frame as the Compressed Guide address, as plain

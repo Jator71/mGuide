@@ -9,6 +9,8 @@ import { getTVListingsWithLookup } from "../tvlistings.js";
 import { fetchPlexChannels, getPlexToken } from "../plex.js";
 import { openPlutoSession, selectPlutoChannels } from "../pluto.js";
 import { fetchFastChannels, isFastSource } from "../fast.js";
+import { fetchSdChannels } from "../schedulesdirect.js";
+import { requireSdAccount } from "./sdaccount.js";
 import { cacheDir, writeAtomic, type Lineup } from "./store.js";
 
 export interface ChannelRow {
@@ -16,7 +18,7 @@ export interface ChannelRow {
     id: string;
     name: string;
     number: string;
-    /** Gracenote station ID (Gracenote lineups only). */
+    /** Gracenote station ID (Gracenote and Schedules Direct lineups only). */
     gracenoteId: string;
     /** Call sign or short key, e.g. ESPNHD. */
     key: string;
@@ -92,6 +94,20 @@ export async function fetchChannelRows(lineup: Lineup): Promise<ChannelRow[]> {
                 aliases: [c.name, c.slug ?? "", c.number ? String(c.number) : ""],
             }))
             .sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+    }
+
+    if (lineup.source === "schedulesdirect") {
+        const channels = await fetchSdChannels(requireSdAccount(), lineup.lineupId ?? "");
+        return channels
+            .map(({ channel: c, numbers }) => ({
+                id: c.channelId,
+                name: c.affiliateName || c.callSign,
+                number: c.channelNo ?? "",
+                gracenoteId: c.channelId,
+                key: c.callSign,
+                aliases: [c.affiliateName ?? "", ...numbers],
+            }))
+            .sort((a, b) => (parseFloat(a.number) || 0) - (parseFloat(b.number) || 0) || a.key.localeCompare(b.key));
     }
 
     const data = await getTVListingsWithLookup(toListingConfig(lineup, { timespan: "6" }));
