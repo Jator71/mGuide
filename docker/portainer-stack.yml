@@ -1,0 +1,21 @@
+# mGuide: Portainer stack
+# Portainer > Stacks > Add stack > Web editor: name it "mguide", paste this, then Deploy the stack.
+# The README has the steps, also for signing Portainer in to ghcr.io and for moving an existing install.
+# Everything mGuide saves is in /opt/docker/mGuide/data on the server.
+# Admin page: http://<server-ip>:3322/   Guide: http://<server-ip>:3322/xmltv/guide.xml.gz
+services:
+  mguide:
+    image: ghcr.io/jator71/mguide:latest   # or stay on one version, such as :0.4.1
+    container_name: mguide
+    restart: unless-stopped
+    ports:
+      - "3322:3322"
+    environment:
+      TZ: America/New_York
+      # Optional: password for the admin page (user "admin" unless ADMIN_USER is set).
+      # Guide files under /xmltv/ stay open so mHub and other apps can download them.
+      # ADMIN_PASSWORD: change-me
+      # Optional: your own Plex token if the anonymous one stops working.
+      # PLEX_TOKEN: ""
+    volumes:
+      - /opt/docker/mGuide/data:/data

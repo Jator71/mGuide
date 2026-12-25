@@ -571,12 +571,12 @@
                     <div id="updatePop" class="update-pop" hidden>
                         <strong id="updateTitle">Update available</strong>
                         <p class="muted" id="updateText"></p>
-                        <p>On the server, run:</p>
-                        <pre>
-cd /opt/docker/zap2xml
-git pull
-docker compose up -d --build</pre
-                        >
+                        <p>
+                            In Portainer, open the mguide stack's <b>Editor</b>, click <b>Update the stack</b> and turn on
+                            <b>Re-pull image and redeploy</b>. A new version can take about 15 minutes to get there.
+                        </p>
+                        <p>Without Portainer, run this in mGuide's folder on the server:</p>
+                        <pre>git pull &amp;&amp; docker compose up -d --build</pre>
                         <a id="updateLink" href="#" target="_blank" rel="noopener">See it on GitHub →</a>
                     </div>
                 </div>

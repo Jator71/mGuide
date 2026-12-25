@@ -1,5 +1,14 @@
 # Changelog
 
+# mGuide v0.4.1 (2026-12-25)
+
+- mGuide can run as a **Portainer stack** and be updated there, without the command line: see "Install with Portainer"
+  in the README, which also has the steps for moving an existing install. The stack is `docker/portainer-stack.yml`,
+  and everything mGuide saves is in `/opt/docker/mGuide/data`.
+- Every version that reaches `main` and passes its checks is published as `ghcr.io/jator71/mguide:latest`, and under
+  its own number. This needs GitHub Actions to be turned on for the repository.
+- The update message on the admin page gives the Portainer steps first.
+
 # mGuide v0.4.0 (2026-12-25)
 
 - XML shells fill in what their best source lacks. When another source of the shell has the same show at the same time,
