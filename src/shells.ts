@@ -3,11 +3,13 @@
  *
  * A shell lists where its guide can come from (a channel in one of the admin's lineups, or a channel in any
  * extra XMLTV URL or file). At build time every source is scored and the shell gets either the best one as a
- * whole, or (blended) the best one with gaps filled from the others.
+ * whole, or (blended) the best one with gaps filled from the others. Either way, details its programmes lack
+ * (pictures, descriptions, ...) are then filled in from sources that list the same programme (borrow.ts).
  *
  * Scoring: hours of real programmes from now forward come first. Sources within an hour of each other count
  * as equal, and then the richer one (descriptions, episode info, artwork, ...) wins.
  */
+import { borrowDetails } from "./borrow.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
 
 export type ShellMode = "whole" | "blended";
@@ -33,6 +35,8 @@ export interface Shell {
     gracenote?: string;
     /** Whole (default): best single source. Blended: best source plus gap-fill from the others. */
     mode: ShellMode;
+    /** False: don't fill in missing details (pictures, descriptions, ...) from the other sources. Default true. */
+    borrow?: boolean;
     /** Set once the shell has been checked; tools must not change a locked shell. */
     locked: boolean;
     /** False keeps the shell saved but out of the guide (not downloaded, not built). Default true. */
@@ -194,6 +198,9 @@ export interface ShellSourceResult extends Partial<SourceScore> {
     used: boolean;
     /** Programmes this source added to a blended shell (the best source adds all of its own). */
     added?: number;
+    /** Programmes from other sources that got missing details from this one, and how many got a picture. */
+    borrowed?: number;
+    borrowedPictures?: number;
     error?: string;
     cached?: boolean;
 }
@@ -263,6 +270,19 @@ export function buildShell(
                 Object.assign(results.get(other.source)!, { used: true, added: added.length });
             }
         }
+    }
+    if (shell.borrow !== false && usable.length > 1) {
+        // Filler entries have nothing worth lending.
+        const lenders = usable.map(({ source }) => {
+            const channel = source.channel!;
+            return { ...channel, events: channel.events.filter((e) => !isPlaceholder(channel, e)) };
+        });
+        const filled = borrowDetails(events, lenders);
+        events = filled.events;
+        filled.borrowed.forEach(({ programmes, pictures }, i) => {
+            if (programmes)
+                Object.assign(results.get(usable[i]!.source)!, { borrowed: programmes, borrowedPictures: pictures });
+        });
     }
     events.sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
     events = events.map((e) => ({ ...e, callSign: shell.name }));

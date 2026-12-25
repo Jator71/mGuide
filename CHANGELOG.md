@@ -1,5 +1,17 @@
 # Changelog
 
+# mGuide v0.4.0 (2026-12-25)
+
+- XML shells fill in what their best source lacks. When another source of the shell has the same show at the same time,
+  its picture is added, and so are a missing description, episode title and number, categories, rating, year and air
+  date. Schedules Direct can supply 14 days while a guide with pictures supplies them for the days it covers.
+- Only empty details are filled: which source ranks best, and every time and title, stay as they were.
+- Titles may differ in case, punctuation, accents, a leading "The" or a mark such as "(New)", and start times by up to
+  10 minutes. Nothing is taken when the two sources name different episodes or films, and a channel logo or a picture
+  used for many shows isn't taken as a show's picture.
+- It is on for every shell, locked ones too, from the next build. To turn it off for a shell, untick **Fill in missing
+  pictures and details** (`borrow: false` in shells.yml). "Last build" shows how many programmes each source helped.
+
 # mGuide v0.3.0 (2026-12-24)
 
 - New lineup source: **Schedules Direct** (needs a paid account). Under Add a lineup, pick Schedules Direct, sign in,

@@ -665,6 +665,9 @@ export async function runShells(
                             (s.error && !s.cached
                                 ? s.error
                                 : `${(s.hours ?? 0).toFixed(1)}h ahead, richness ${(s.richness ?? 0).toFixed(1)}` +
+                                  (s.borrowed
+                                      ? `, filled in details of ${s.borrowed} programme(s) (${s.borrowedPictures} picture(s))`
+                                      : "") +
                                   (s.cached ? ` (download failed, used last good copy: ${s.error})` : "")),
                     )
                     .join(""),

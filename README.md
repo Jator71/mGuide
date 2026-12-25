@@ -77,7 +77,13 @@ A shell is one guide channel fed by several sources: channels in your lineups, o
 extra XMLTV URL or file. On each build mGuide scores every source and the shell gets the
 most complete one: most hours of real programmes from now forward first, then (when
 they're within an hour) the richest details. `mode: blended` also fills gaps in the best
-source from the others, without overlaps. Each source can have its own time `offset`
+source from the others, without overlaps. In both modes, details a programme lacks (picture,
+description, episode, categories, rating, air date) are filled in from another source that has
+the same show at the same time, so a source with 14 days and no pictures gets pictures for the
+days another source covers. Titles must match apart from spelling details (case, punctuation,
+"The", "(New)"), start times may differ by up to 10 minutes, and nothing is taken from a
+different episode. Untick **Fill in missing pictures and details** on a shell
+(`borrow: false`) to turn this off. Each source can have its own time `offset`
 in minutes, and a source that fails to download falls back to its last good copy, or to
 the other sources.
 

@@ -22,6 +22,7 @@ interface RawShell {
     name?: unknown;
     gracenote?: unknown;
     mode?: unknown;
+    borrow?: unknown;
     locked?: unknown;
     active?: unknown;
     number?: unknown;
@@ -82,6 +83,7 @@ export function parseShells(text: string): LoadedShells {
             id: str(raw.id),
             name,
             mode: str(raw.mode).toLowerCase() === "blended" ? "blended" : "whole",
+            ...(raw.borrow === false || str(raw.borrow).toLowerCase() === "false" ? { borrow: false } : {}),
             locked: raw.locked === true || str(raw.locked).toLowerCase() === "true",
             ...(inactive ? { active: false } : {}),
             sources: valid,
@@ -282,6 +284,7 @@ function toYamlShell(shell: Shell): Record<string, unknown> {
     out["name"] = shell.name;
     if (shell.gracenote) out["gracenote"] = shell.gracenote;
     out["mode"] = shell.mode;
+    if (shell.borrow === false) out["borrow"] = false;
     if (shell.locked) out["locked"] = true;
     if (shell.active === false) out["active"] = false;
     if (shell.number) out["number"] = shell.number;
