@@ -25,6 +25,60 @@ mGuide is the web admin the Docker image starts by default. It builds the guide 
 schedule and serves the files over HTTP, so Dispatcharr (or Plex, Jellyfin, Channels)
 can download them.
 
+### Install with Portainer
+
+1. **Sign Portainer in to ghcr.io**, unless you did that for mHub already. On GitHub, make a
+   [classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=Portainer) with only
+   `read:packages` ticked. In Portainer, open **Registries**, **Add registry**, **Custom registry**, enter the URL
+   `ghcr.io`, turn on **Authentication**, and enter your GitHub user name and the token. If the image has been made
+   public on GitHub, skip this step.
+2. **Add the stack.** Open **Stacks**, **Add stack**, name it `mguide`, choose **Web editor**, paste
+   [`docker/portainer-stack.yml`](docker/portainer-stack.yml), and set your time zone.
+3. Click **Deploy the stack**, then open `http://<server-ip>:3322/`.
+
+Everything mGuide saves is in `/opt/docker/mGuide/data` on the server.
+
+**To update:** open the stack's **Editor**, click **Update the stack**, and turn on **Re-pull image and redeploy**. To stay
+on a version, put its number in the stack instead of `latest`.
+
+#### Moving an install that was built on the server
+
+This keeps the settings, lineups, shells, logos, the Schedules Direct account, the guide and its address. Get the stack
+ready first, and take over what you changed in the old `docker-compose.yml` or `docker-compose.override.yml`, such as a
+password.
+
+If the old folder is **somewhere else**, such as `/opt/docker/zap2xml`, copy its data. The old folder isn't changed:
+
+```sh
+cd /opt/docker/zap2xml && \
+test ! -e /opt/docker/mGuide/data && \
+sudo docker compose down && \
+sudo mkdir -p /opt/docker/mGuide && \
+sudo cp -a data /opt/docker/mGuide/ && \
+sudo diff -r data /opt/docker/mGuide/data && \
+echo "Copied. Deploy the stack now."
+```
+
+If it **already is `/opt/docker/mGuide`**, the data is in the right place, and this only makes a spare copy:
+
+```sh
+cd /opt/docker/mGuide && \
+test ! -e data-before-portainer && \
+sudo docker compose down && \
+sudo cp -a data data-before-portainer && \
+sudo diff -r data data-before-portainer && \
+echo "Copied. Deploy the stack now."
+```
+
+Then deploy the stack. **To go back,** remove the stack in Portainer (this leaves the data folder alone) and run
+`sudo docker compose up -d` in the old folder. In the second case, first move `data` aside and rename
+`data-before-portainer` to `data` if you want the settings from before the move.
+
+### Install without Portainer
+
+This builds mGuide on the server and keeps its data in `data`, in the folder you cloned it to. To update, run
+`git pull && docker compose up -d --build` there.
+
 ```sh
 git clone https://github.com/Jator71/mGuide.git && cd mGuide
 docker compose up -d --build
@@ -61,7 +115,7 @@ before the first start and its lineups and channel lists are imported. Set
 `ADMIN=false` to get the old command-line loop instead of the admin.
 
 The admin shows the mGuide version under its name and checks GitHub every 6 hours; when a
-newer version is out, an ⬆ icon appears next to it with the update steps. Set
+newer version is out, an ⬆ icon appears next to it with the update steps for Portainer and the command line. Set
 `UPDATE_CHECK=false` to turn the check off.
 
 **Programme artwork** (Schedule section, or `--artwork` / `ARTWORK` for the command line):

@@ -1,0 +1,70 @@
+name: Publish
+
+# Every version that reaches main and passes these checks becomes the image that the Portainer stack pulls:
+# ghcr.io/jator71/mguide:latest, and the same image under its version number.
+# "Run workflow" on the Actions page publishes main by hand.
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "branding/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runs wait for each other, so an older version never replaces a newer image.
+concurrency:
+  group: publish
+
+jobs:
+  check:
+    name: Check
+    # A run started by hand on another branch must not replace "latest".
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Check formatting
+        run: bun run format:check
+
+      - name: Unit tests
+        run: bun run test:run
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(sed -nE 's/^export const MGUIDE_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$/\1/p' src/server/version.ts)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  docker:
+    name: Docker image
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-publish.yaml
+    with:
+      tags: |
+        type=raw,value=${{ needs.check.outputs.version }}
+        type=raw,value=latest
