@@ -841,9 +841,10 @@ docker compose up -d --build</pre
                 <div class="muted">
                     A shell is one guide channel fed by several sources: channels ticked in your lineups, or any XMLTV
                     URL or file. Each build uses the source with the most hours ahead (richer details break ties within
-                    an hour). Blended also fills that source's gaps from the others. Shell channels replace the lineup
-                    channels they use in the guide. Lock a shell once you've checked it, so it can't be changed by
-                    accident.
+                    an hour). Blended also fills that source's gaps from the others. When another source lists the same
+                    show at the same time, the pictures, descriptions and other details that are missing are filled in
+                    from it. Shell channels replace the lineup channels they use in the guide. Lock a shell once you've
+                    checked it, so it can't be changed by accident.
                 </div>
                 <div class="row" style="margin-top: 10px">
                     <label class="switch-row"
@@ -2026,11 +2027,21 @@ docker compose up -d --build</pre
                 const s = result?.sources?.find((x) => x.label === shellSourceLabel(src));
                 if (!s) return el("span", { className: "muted", textContent: "not built yet" });
                 if (s.error && !s.cached) return el("span", { className: "bad", textContent: s.error });
+                const gave = s.borrowed
+                    ? ` · filled in details of ${s.borrowed} programme(s), ${s.borrowedPictures ?? 0} with a picture`
+                    : "";
                 const text =
                     `${(s.hours ?? 0).toFixed(1)} h ahead, richness ${(s.richness ?? 0).toFixed(1)}` +
-                    (s.used ? (result.best === s.label ? " · best" : ` · filled ${s.added} gap(s)`) : " · not used") +
+                    (s.used
+                        ? result.best === s.label
+                            ? " · best"
+                            : ` · filled ${s.added} gap(s)`
+                        : gave
+                          ? ""
+                          : " · not used") +
+                    gave +
                     (s.cached ? " · last good copy" : "");
-                return el("span", { className: s.used ? "ok" : "muted", textContent: text });
+                return el("span", { className: s.used || gave ? "ok" : "muted", textContent: text });
             }
             // Status bar colour for a shell: off (inactive), else by the hours of guide data its best source had at
             // the last build, less the time since: bad (none, or no source at all), warn (under 5 h), ok (5 h+).
@@ -2198,6 +2209,15 @@ docker compose up -d --build</pre
                             "change",
                             change((t) => (shell.mode = t.value)),
                         );
+                        const borrow = el("input", {
+                            type: "checkbox",
+                            checked: shell.borrow !== false,
+                            disabled: locked,
+                        });
+                        borrow.addEventListener(
+                            "change",
+                            change((t) => (shell.borrow = t.checked ? undefined : false)),
+                        );
                         const number = el("input", { value: shell.number || "", disabled: locked, size: 6 });
                         number.addEventListener(
                             "input",
@@ -2293,6 +2313,15 @@ docker compose up -d --build</pre
                                     { title: "The mTuner channel this shell belongs to (its playlist channel-id)" },
                                     "mTuner ID ",
                                     tuner,
+                                ),
+                                el(
+                                    "label",
+                                    {
+                                        style: "flex-direction: row; display: flex; align-items: center; gap: 6px",
+                                        title: "When another source lists the same show at the same time, use its picture, description and other details where this shell's guide has none",
+                                    },
+                                    borrow,
+                                    " Fill in missing pictures and details",
                                 ),
                                 el(
                                     "label",

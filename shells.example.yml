@@ -11,6 +11,9 @@
 # gracenote  Optional Gracenote station ID; used for the id when it is first set.
 # mode     whole (default): use the single best source.
 #          blended: best source, plus programmes from the others that fit in its gaps.
+# borrow   true (default): when another source has the same show at the same time, its
+#          picture, description and other details fill in what is missing.
+#          false: leave missing details empty.
 # locked   true once you've checked the shell; the admin page won't change it.
 # number / icon   Optional; otherwise taken from the best source.
 # tuner           Optional mTuner channel ID (its playlist channel-id); set by the mTuner audit in the admin.

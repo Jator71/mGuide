@@ -103,6 +103,18 @@ describe("editing shells from the admin page", () => {
         expect(warnings).toEqual([]);
     });
 
+    it("fills in missing details unless a shell says borrow: false, and saves only the false", () => {
+        const sources = [{ lineup: "Plex", channel: "Y" }];
+        const { shells } = shellstore.mergeShellEdits(saved, [
+            { name: "On", borrow: true, sources },
+            { name: "Off", borrow: false, sources },
+        ]);
+        expect(shells.map((s) => s.borrow)).toEqual([undefined, false, undefined]);
+        const text = shellstore.serializeShells(shells);
+        expect(text.match(/borrow: false/g)).toHaveLength(1);
+        expect(shellstore.parseShells(text).shells.map((s) => s.borrow)).toEqual([undefined, false, undefined]);
+    });
+
     it("applies edits once a shell is unlocked, and won't delete a locked one", () => {
         expect(
             shellstore.mergeShellEdits(saved, [
