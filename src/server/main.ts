@@ -39,6 +39,7 @@ import { MGUIDE_VERSION, updateInfo } from "./version.js";
 import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
 import { exportSettings, importSettings, importShells } from "./backup.js";
 import { deleteShell, saveXmltvFile, shellsFromXmltv } from "./xmlimport.js";
+import { correctShells, correctTuner, type CorrectionAnswer } from "./corrections.js";
 import {
     applyTuner,
     auditTuner,
@@ -47,6 +48,7 @@ import {
     saveTunerSnapshot,
     type LineupRows,
     type LogoFinder,
+    tunerCorrections,
     type TunerApply,
 } from "./tuner.js";
 import {
@@ -353,8 +355,26 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             days: input.days ?? settings.days,
             artwork: input.artwork ?? settings.artwork,
             tunerUrl: input.tunerUrl ?? settings.tunerUrl,
+            mhub: input.mhub ?? settings.mhub,
         });
         return json(publicState());
+    }
+
+    // Corrections of shells from mHub, which goes before mGuide. They reach the guide with its next build.
+    if (parts[0] === "corrections" && method === "POST") {
+        const input = await body<{ from?: string; corrections?: unknown }>(req);
+        let result;
+        try {
+            result = correctShells(loadShells().shells, input.corrections);
+        } catch (error) {
+            return fail(error instanceof Error ? error.message : String(error));
+        }
+        if (result.applied.length) {
+            saveShells(result.shells);
+            console.log(`Corrected ${new Set(result.applied.map((a) => a.key)).size} shell(s) from mHub`);
+        }
+        if (input.from === "mHub" && !settings.mhub) persist({ ...settings, mhub: true });
+        return json({ applied: result.applied, refused: result.refused });
     }
 
     // mTuner audit: compare mTuner's channels with the shells, then copy fields / create shells the user ticked.
@@ -371,7 +391,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         return json(tunerState(snapshot, await auditLogoFinder(url.searchParams.get("logos") === "1")));
     }
     if (parts[0] === "tuner" && parts[1] === "apply" && method === "POST") {
-        const snapshot = loadTunerSnapshot();
+        let snapshot = loadTunerSnapshot();
         if (!snapshot) return fail("Run the mTuner audit first.");
         const input = await body<TunerApply>(req);
         const logos = await auditLogoFinder(input.logos === true);
@@ -381,7 +401,28 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
             `mTuner audit: updated ${result.updated.length} shell(s), created ${result.created.length}` +
                 (result.skipped.length ? `, skipped ${result.skipped.join("; ")}` : ""),
         );
-        return json({ applied: result, ...tunerState(snapshot, logos), shellsData: shellsState() });
+        const corrections = settings.mhub
+            ? {}
+            : tunerCorrections(snapshot.channels, result.shells, input.correct ?? []);
+        let corrected: CorrectionAnswer = { applied: [], refused: [] };
+        let tunerError: string | undefined;
+        if (Object.keys(corrections).length) {
+            try {
+                corrected = await correctTuner(snapshot.url, corrections);
+                snapshot = await fetchTuner(settings.tunerUrl || snapshot.url);
+                saveTunerSnapshot(snapshot);
+            } catch (error) {
+                tunerError = error instanceof Error ? error.message : String(error);
+            }
+            console.log(`mTuner audit: corrected ${corrected.applied.length} detail(s) in mTuner`);
+        }
+        return json({
+            applied: result,
+            corrected,
+            tunerError,
+            ...tunerState(snapshot, logos),
+            shellsData: shellsState(),
+        });
     }
 
     // Logos for shells: search iptv-org's list by channel name, or save an uploaded picture in /data/logos.

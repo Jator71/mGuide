@@ -159,6 +159,17 @@ password), or press **Find logo** to pick one from the
 the server's IP address, because that address goes into the guide for your TV apps to use. The
 shells export holds logo addresses, not the uploaded pictures, so back up `./data/logos` too.
 
+### Keeping mTuner in step
+
+**mTuner audit** compares mTuner's playlist with your shells. mTuner channels without a shell can get one, and empty
+shell fields can be filled from mTuner. Where both have a value and they differ, the shell goes first: tick the
+correction and mGuide writes it to mTuner (0.3.16 or later), so the playlist and `guide.xml` agree for any player that
+reads both. The `tvg-id` in mTuner's playlist is then the shell's ID, which is the channel ID in `guide.xml`.
+
+With mHub, the order is mHub, then mGuide, then mTuner. mHub corrects both, after you approve it there, through
+`POST /api/corrections` with `{ "corrections": { "<shell ID>": { "name", "channelNumber", "logoUrl", "stationId" } } }`.
+Only filled-in values are taken, and locked shells and shell IDs never change.
+
 ## Finding the exact lineup IDs Gracenote uses
 
 Lineup IDs copied from other sites (for example `USA-PHILO-X` or `USA-YTBE566-X` for streaming services) don't always match what Gracenote's grid expects, and Gracenote then answers with `No channels available`. To see the exact IDs for your area:

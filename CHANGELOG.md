@@ -1,5 +1,17 @@
 # Changelog
 
+# mGuide v0.5.0 (2026-12-26)
+
+- The mTuner audit now works both ways, and your shells go first. A field a shell doesn't have is still filled from
+  mTuner, but where both have a value, **mTuner is the one corrected**: its guide ID, name, number, logo and Gracenote
+  ID. Until now the audit could only copy mTuner's value over the shell's. Nothing is written until you tick it and
+  press Apply. This needs mTuner 0.3.16 or later.
+- mTuner's **guide ID** (`tvg-id`) is compared with the shell's ID, so a player such as Emby or Channels DVR can pair
+  mTuner's playlist with `guide.xml` by itself.
+- mHub can correct the name, number, logo and Gracenote ID of a shell, after you approve it there. Locked shells and
+  shell IDs never change. mHub then also corrects mTuner, so the audit here leaves mTuner alone: see **mHub corrects
+  mTuner** beside the audit's address, which you can untick.
+
 # mGuide v0.4.1 (2026-12-25)
 
 - mGuide can run as a **Portainer stack** and be updated there, without the command line: see "Install with Portainer"
