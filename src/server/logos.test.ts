@@ -200,8 +200,9 @@ describe("mTuner audit with logo lookup", () => {
             tuner: "https://mtuner/espn2.png",
             shell: "",
             state: "missing",
+            to: "shell",
         });
-        expect(rows[2]!.fields.find((f) => f.field === "icon")).toBeUndefined();
+        expect(rows[2]!.fields.find((f) => f.field === "icon")).toMatchObject({ to: "tuner", tuner: "" });
         expect(rows[3]!.foundLogo).toBe("https://x/bounce.png");
         expect(auditTuner(tuner, shells)[0]!.fields.find((f) => f.field === "icon")).toBeUndefined();
     });

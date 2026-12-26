@@ -960,10 +960,11 @@
             <section class="card fold" data-fold="tuner">
                 <h2>mTuner audit <span class="pill fold-count" id="tunerCount"></span></h2>
                 <div class="muted">
-                    Compares the channels in mTuner with your XML shells. It lists mTuner channels that have no shell, and
-                    shell fields (mTuner channel ID, number, logo, Gracenote ID) that are empty or different from mTuner.
-                    Nothing changes until you tick it and press Apply. Empty fields are ticked for you; replacing a
-                    value a shell already has is up to you. Locked shells are never changed.
+                    Compares the channels in mTuner with your XML shells. It lists mTuner channels that have no shell,
+                    shell fields that are empty and mTuner can fill, and details in mTuner that differ from the shell
+                    (guide ID, name, number, logo, Gracenote ID). Your shells go first: where both have a value, mTuner
+                    is the one corrected. Nothing changes until you tick it and press Apply. Empty fields are ticked for
+                    you; replacing a value is up to you. Locked shells are never changed.
                 </div>
                 <div class="row" style="margin-top: 10px">
                     <label>mTuner address <input id="tunerUrl" size="34" placeholder="http://192.168.0.4:5589" /></label>
@@ -973,6 +974,11 @@
                         style="flex-direction: row; display: flex; align-items: center; gap: 6px; align-self: end"
                         title="For a shell with no logo of its own, when mTuner has none either. A logo set here is used instead of the one from the shell's source."
                         ><input type="checkbox" id="tunerLogos" /> Look up missing logos (iptv-org)</label
+                    >
+                    <label
+                        style="flex-direction: row; display: flex; align-items: center; gap: 6px; align-self: end"
+                        title="mHub compares and corrects mTuner and mGuide together, so mGuide leaves mTuner alone. Ticked by itself when mHub corrects something here."
+                        ><input type="checkbox" id="tunerMhub" /> mHub corrects mTuner</label
                     >
                     <span class="status muted" id="tunerStatus" style="align-self: end"></span>
                 </div>
@@ -1249,6 +1255,7 @@
                     }
                 }
 
+                $("#tunerMhub").checked = state.settings.mhub === true;
                 if (!$("#tunerUrl").dataset.loaded) {
                     $("#tunerUrl").value = state.settings.tunerUrl || "";
                     $("#tunerUrl").dataset.loaded = "1";
@@ -2853,7 +2860,11 @@
 
             // ---------- mTuner audit ----------
             const tunerUi = { rows: [], picks: new Map(), creates: new Set() };
-            const tunerFieldLabel = { tuner: "mTuner ID", number: "Number", icon: "Logo", gracenote: "Gracenote ID" };
+            const tunerFieldLabel = { tuner: "mTuner ID", number: "Number", icon: "Logo", gracenote: "Gracenote ID", guideId: "Guide ID (tvg-id)", name: "Name" };
+            // mHub corrects mTuner when it is in use, so those rows have nothing to tick.
+            const tunerOpen = (row) =>
+                row.fields.filter((f) => f.state !== "same" && !(f.to === "tuner" && state?.settings?.mhub));
+            const tunerCan = (row, f) => (f.to === "tuner" ? !f.blocked : !row.shell.locked);
             const tunerStatus = (text, kind = "muted") => {
                 $("#tunerStatus").className = "status " + kind;
                 $("#tunerStatus").textContent = text;
@@ -2872,13 +2883,13 @@
                 tunerUi.creates = new Set();
                 // Empty shell fields are ticked by default; replacing an existing value needs the user's tick.
                 for (const row of tunerUi.rows)
-                    if (row.shell && !row.shell.locked)
-                        for (const f of row.fields)
-                            if (f.state !== "same")
+                    if (row.shell)
+                        for (const f of tunerOpen(row))
+                            if (tunerCan(row, f))
                                 tunerUi.picks.set(tunerPickKey(row, f.field), f.state === "missing");
                 $("#tunerResults").classList.remove("hidden");
                 const noShell = tunerUi.rows.filter((r) => !r.shell).length;
-                const todo = tunerUi.rows.filter((r) => r.shell && r.fields.some((f) => f.state !== "same")).length;
+                const todo = tunerUi.rows.filter((r) => r.shell && tunerOpen(r).length).length;
                 $("#tunerCount").textContent = `${noShell} without shell · ${todo} to update`;
                 $("#tunerSummary").textContent =
                     `${tunerUi.rows.length} mTuner channels, ${noShell} with no shell, ${todo} with fields to fill or ` +
@@ -2902,7 +2913,7 @@
                 const filter = $("#tunerFilter").value;
                 const q = $("#tunerSearch").value.trim().toLowerCase();
                 return tunerUi.rows.filter((row) => {
-                    const needs = row.fields.some((f) => f.state !== "same");
+                    const needs = tunerOpen(row).length > 0;
                     if (filter === "noshell" && row.shell) return false;
                     if (filter === "fields" && !(row.shell && needs)) return false;
                     if (filter === "todo" && row.shell && !needs) return false;
@@ -2997,15 +3008,15 @@
                                         (row.shell.active ? "" : " · inactive"),
                                 }),
                             );
-                            const open = row.fields.filter((f) => f.state !== "same");
+                            const open = tunerOpen(row);
                             if (!open.length)
-                                todo.append(el("span", { className: "ok", textContent: "✓ matches mTuner" }));
+                                todo.append(el("span", { className: "ok", textContent: "✓ nothing to do" }));
                             for (const f of open) {
                                 const key = tunerPickKey(row, f.field);
                                 const box = el("input", {
                                     type: "checkbox",
                                     checked: Boolean(tunerUi.picks.get(key)),
-                                    disabled: row.shell.locked,
+                                    disabled: !tunerCan(row, f),
                                 });
                                 box.addEventListener("change", () => tunerUi.picks.set(key, box.checked));
                                 todo.append(
@@ -3015,10 +3026,12 @@
                                             style: "flex-direction: row; display: flex; align-items: center; gap: 6px; flex-wrap: wrap",
                                         },
                                         box,
+                                        el("span", { className: "pill", textContent: f.to === "tuner" ? "mTuner" : "shell" }),
                                         ` ${f.state === "missing" ? "Fill" : "Replace"} ${tunerFieldLabel[f.field]}: `,
-                                        tunerValue(f.field, f.shell),
+                                        tunerValue(f.field, f.to === "tuner" ? f.tuner : f.shell),
                                         " → ",
-                                        tunerValue(f.field, f.tuner),
+                                        tunerValue(f.field, f.to === "tuner" ? f.shell : f.tuner),
+                                        f.blocked ? el("span", { className: "muted", textContent: ` not possible: ${f.blocked}` }) : "",
                                         f.lookedUp ? el("span", { className: "muted", textContent: " from iptv-org" }) : "",
                                     ),
                                 );
@@ -3035,9 +3048,9 @@
             function tunerTickShown(on) {
                 for (const row of tunerShown()) {
                     if (!row.shell) on ? tunerUi.creates.add(row.channel.id) : tunerUi.creates.delete(row.channel.id);
-                    else if (!row.shell.locked)
-                        for (const f of row.fields)
-                            if (f.state !== "same") tunerUi.picks.set(tunerPickKey(row, f.field), on);
+                    else
+                        for (const f of tunerOpen(row))
+                            if (tunerCan(row, f)) tunerUi.picks.set(tunerPickKey(row, f.field), on);
                 }
                 drawTuner();
             }
@@ -3051,6 +3064,15 @@
                         await api("settings", { method: "PUT", body: { tunerUrl: $("#tunerUrl").value.trim() } }),
                     );
                     tunerStatus("Saved", "ok");
+                } catch (err) {
+                    tunerStatus(err.message, "bad");
+                }
+            });
+            $("#tunerMhub").addEventListener("change", async () => {
+                try {
+                    renderState(await api("settings", { method: "PUT", body: { mhub: $("#tunerMhub").checked } }));
+                    tunerStatus("Saved", "ok");
+                    refreshTunerAudit();
                 } catch (err) {
                     tunerStatus(err.message, "bad");
                 }
@@ -3075,29 +3097,39 @@
                     tunerStatus("Save your XML shell changes first, so they aren't lost.", "bad");
                     return;
                 }
-                const byChannel = new Map();
-                for (const [key, on] of tunerUi.picks) {
-                    if (!on) continue;
-                    const cut = key.lastIndexOf("|");
-                    const channel = key.slice(0, cut);
-                    byChannel.set(channel, [...(byChannel.get(channel) || []), key.slice(cut + 1)]);
-                }
-                const update = [...byChannel].map(([channel, fields]) => ({ channel, fields }));
+                const ticked = (to) =>
+                    tunerUi.rows
+                        .filter((row) => row.shell)
+                        .map((row) => ({
+                            channel: row.channel.id,
+                            fields: tunerOpen(row)
+                                .filter((f) => f.to === to && tunerUi.picks.get(tunerPickKey(row, f.field)))
+                                .map((f) => f.field),
+                        }))
+                        .filter((pick) => pick.fields.length);
+                const update = ticked("shell");
+                const correct = ticked("tuner");
                 const create = [...tunerUi.creates];
-                if (!update.length && !create.length) {
+                if (!update.length && !correct.length && !create.length) {
                     tunerStatus("Nothing is ticked.", "bad");
                     return;
                 }
                 try {
-                    const data = await api("tuner/apply", { method: "POST", body: { update, create, logos: tunerUi.logos } });
+                    const data = await api("tuner/apply", { method: "POST", body: { update, correct, create, logos: tunerUi.logos } });
                     setTunerData(data);
                     if (data.shellsData) setShellData(data.shellsData);
                     const a = data.applied;
+                    const skipped = [
+                        ...a.skipped,
+                        ...data.corrected.refused.map((r) => `${r.key} in mTuner (${r.error})`),
+                    ];
+                    const fixed = new Set(data.corrected.applied.map((r) => r.key)).size;
                     tunerStatus(
-                        `Updated ${a.updated.length} shell(s), created ${a.created.length}` +
-                            (a.skipped.length ? `; skipped ${a.skipped.join(", ")}` : "") +
-                            ". Build the guide to apply.",
-                        a.skipped.length ? "warn" : "ok",
+                        `Updated ${a.updated.length} shell(s), created ${a.created.length}, corrected ${fixed} channel(s) in mTuner` +
+                            (skipped.length ? `; skipped ${skipped.join(", ")}` : "") +
+                            (a.updated.length || a.created.length ? ". Build the guide to apply." : ".") +
+                            (data.tunerError ? ` mTuner wasn't corrected: ${data.tunerError}` : ""),
+                        data.tunerError ? "bad" : skipped.length ? "warn" : "ok",
                     );
                 } catch (err) {
                     tunerStatus("Not applied: " + err.message, "bad");

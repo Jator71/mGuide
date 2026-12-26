@@ -1,11 +1,13 @@
 /**
  * mTuner audit: reads mTuner's channel playlist (its /playlist M3U) and compares each channel with the XML shells.
- * It finds mTuner channels with no shell, and shell fields (mTuner channel ID, number, logo, Gracenote ID) that are
- * empty or different from mTuner. Nothing changes until the admin page sends back what the user ticked.
+ * It finds mTuner channels with no shell, shell fields that are empty and mTuner has, and details of mTuner that differ
+ * from the shell's. mGuide goes first: an empty shell field is filled from mTuner, and where both have a value mTuner is
+ * the one corrected. Nothing changes until the admin page sends back what the user ticked.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Shell, ShellSource } from "../shells.js";
+import type { Correction } from "./corrections.js";
 import { validShellId } from "./shellstore.js";
 import { dataDir, writeAtomic } from "./store.js";
 import { nameKey } from "./suggest.js";
@@ -20,17 +22,23 @@ export interface TunerChannel {
     stationId?: string;
     /** stationId when it is a Gracenote station ID (all digits). */
     gracenote?: string;
+    /** The ID it has in the guide (tvg-id), which should be its shell's ID. */
+    guideId?: string;
 }
 
-export const tunerFields = ["tuner", "number", "icon", "gracenote"] as const;
+export const tunerFields = ["tuner", "guideId", "name", "number", "icon", "gracenote"] as const;
 export type TunerField = (typeof tunerFields)[number];
 
 export interface FieldCheck {
     field: TunerField;
     tuner: string;
     shell: string;
-    /** same: nothing to do; missing: the shell's is empty; differs: both set but not equal. */
+    /** same: nothing to do; missing: one side is empty; differs: both set but not equal. */
     state: "same" | "missing" | "differs";
+    /** Which one gets the other's value. */
+    to: "shell" | "tuner";
+    /** Why mTuner can't take the shell's value. */
+    blocked?: string;
     /** The value is a logo found in the iptv-org database, because mTuner has none for this channel. */
     lookedUp?: boolean;
 }
@@ -92,6 +100,7 @@ export function parseTunerM3u(text: string): TunerChannel[] {
         const number = attr("channel-number") || attr("tvg-chno");
         const logo = attr("tvg-logo");
         const stationId = attr("tvc-guide-stationid");
+        const guideId = attr("tvg-id");
         out.set(id, {
             id,
             name,
@@ -99,6 +108,7 @@ export function parseTunerM3u(text: string): TunerChannel[] {
             ...(logo ? { logo } : {}),
             ...(stationId ? { stationId } : {}),
             ...(/^\d{3,}$/.test(stationId) ? { gracenote: stationId } : {}),
+            ...(guideId ? { guideId } : {}),
         });
     }
     return [...out.values()];
@@ -142,20 +152,30 @@ export async function fetchTuner(address: string): Promise<TunerSnapshot> {
 }
 
 const valueOf = (c: TunerChannel, field: TunerField) =>
-    field === "tuner"
-        ? c.id
-        : field === "number"
-          ? (c.number ?? "")
-          : field === "icon"
-            ? (c.logo ?? "")
-            : (c.gracenote ?? "");
+    ({ tuner: c.id, guideId: c.guideId, name: c.name, number: c.number, icon: c.logo, gracenote: c.gracenote })[
+        field
+    ] ?? "";
 
-const shellValue = (s: Shell, field: TunerField) => (s[field] ?? "").toString().trim();
+const shellValue = (s: Shell, field: TunerField) => (s[field === "guideId" ? "id" : field] ?? "").toString().trim();
+
+/** Which side a field is corrected on. The mTuner link is mGuide's own note, so that one follows mTuner. */
+const sideOf = (field: TunerField, shell: string): FieldCheck["to"] =>
+    field === "tuner" || !shell ? "shell" : "tuner";
+
+/** Why mTuner can't take this value, if it can't. */
+function blockedFor(field: TunerField, value: string): string | undefined {
+    if (field === "number" && !(/^\d{1,5}$/.test(value) && Number(value) > 0))
+        return "mTuner's numbers are whole, from 1 to 99999";
+    if (field === "gracenote" && !/^\d{3,}$/.test(value)) return "a Gracenote ID is digits only";
+    if (field === "icon" && !/^https?:\/\//i.test(value)) return "the logo isn't a complete web address";
+    return undefined;
+}
 
 function findShell(c: TunerChannel, shells: Shell[]): { shell: Shell; match: AuditRow["match"] } | undefined {
     const lower = (v: string | undefined) => (v ?? "").trim().toLowerCase();
     const tries: Array<[NonNullable<AuditRow["match"]>, (s: Shell) => boolean]> = [
         ["tuner", (s) => lower(s.tuner) === lower(c.id)],
+        ["id", (s) => Boolean(c.guideId) && s.id === c.guideId],
         ["gracenote", (s) => Boolean(c.gracenote) && (s.gracenote === c.gracenote || s.id === c.gracenote)],
         ["id", (s) => Boolean(s.id) && (lower(s.id) === lower(c.id) || lower(s.id) === lower(c.stationId))],
         ["name", (s) => Boolean(nameKey(c.name)) && nameKey(s.name) === nameKey(c.name)],
@@ -217,16 +237,21 @@ export function auditTuner(
         const fields = tunerFields
             .map((field): FieldCheck | undefined => {
                 const tuner = valueOf(channel, field);
-                if (!tuner) return undefined;
                 const current = shellValue(shell, field);
-                const state = !current ? "missing" : current === tuner ? "same" : "differs";
-                return { field, tuner, shell: current, state };
+                // A shell gets its ID from the build, never from mTuner.
+                if (tuner === current || (field === "guideId" && !current))
+                    return tuner && current ? { field, tuner, shell: current, state: "same", to: "tuner" } : undefined;
+                const to = sideOf(field, current);
+                const blocked = to === "tuner" ? blockedFor(field, current) : undefined;
+                const state = tuner && current ? "differs" : "missing";
+                return { field, tuner, shell: current, state, to, ...(blocked ? { blocked } : {}) };
             })
             .filter((f): f is FieldCheck => Boolean(f));
         // Only a shell with no logo at all gets a looked-up one; it never competes with a logo already set.
         if (!channel.logo && !shellValue(shell, "icon")) {
             const logo = findLogo?.(shell.name);
-            if (logo) fields.push({ field: "icon", tuner: logo, shell: "", state: "missing", lookedUp: true });
+            if (logo)
+                fields.push({ field: "icon", tuner: logo, shell: "", state: "missing", to: "shell", lookedUp: true });
         }
         return {
             channel,
@@ -240,6 +265,8 @@ export function auditTuner(
 export interface TunerApply {
     /** Field changes: mTuner channel ID -> fields to copy from mTuner onto its shell. */
     update?: Array<{ channel: string; fields: TunerField[] }>;
+    /** Corrections of mTuner: mTuner channel ID -> fields to copy from its shell to mTuner. */
+    correct?: Array<{ channel: string; fields: TunerField[] }>;
     /** mTuner channel IDs that get a new shell. */
     create?: string[];
     /** Look up logos mTuner doesn't have, as the audit the user ticked did. */
@@ -287,7 +314,9 @@ export function applyTuner(
         }
         let touched = false;
         for (const field of pick.fields) {
-            if (!tunerFields.includes(field)) continue;
+            if (!tunerFields.includes(field) || field === "guideId") continue;
+            // A shell's own value goes first: mTuner only fills what the shell doesn't have.
+            if (sideOf(field, shellValue(shell, field)) !== "shell") continue;
             const lookUp = field === "icon" && !channel.logo && !shellValue(shell, "icon");
             const value = lookUp ? (findLogo?.(shell.name) ?? "") : valueOf(channel, field);
             if (value && shellValue(shell, field) !== value) {
@@ -334,4 +363,32 @@ export function applyTuner(
         result.created.push(channel.name);
     }
     return result;
+}
+
+const correctionNames = {
+    guideId: "guideId",
+    name: "name",
+    number: "channelNumber",
+    icon: "logoUrl",
+    gracenote: "stationId",
+} as const satisfies Partial<Record<TunerField, keyof Correction>>;
+
+/** What to send mTuner for the ticked fields, by channel. The values are the shells', never the page's. */
+export function tunerCorrections(
+    channels: TunerChannel[],
+    shells: Shell[],
+    picks: NonNullable<TunerApply["correct"]>,
+): Record<string, Correction> {
+    const rows = new Map(auditTuner(channels, shells).map((row) => [row.channel.id, row]));
+    const out: Record<string, Correction> = {};
+    for (const pick of picks) {
+        const row = rows.get(pick.channel);
+        for (const check of row?.fields ?? []) {
+            if (check.to !== "tuner" || check.state === "same" || check.blocked) continue;
+            if (check.field === "tuner" || !pick.fields.includes(check.field)) continue;
+            const value = check.field === "number" ? Number(check.shell) : check.shell;
+            out[pick.channel] = { ...out[pick.channel], [correctionNames[check.field]]: value };
+        }
+    }
+    return out;
 }

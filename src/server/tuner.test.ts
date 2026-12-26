@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Shell } from "../shells.js";
-import { applyTuner, auditTuner, parseExtinf, parseTunerM3u, tunerPlaylistUrl } from "./tuner.js";
+import { applyTuner, auditTuner, parseExtinf, parseTunerM3u, tunerCorrections, tunerPlaylistUrl } from "./tuner.js";
+import { correctShells } from "./corrections.js";
 import { cleanSettings } from "./store.js";
 import { parseShells, serializeShells } from "./shellstore.js";
 
@@ -41,6 +42,7 @@ describe("mTuner audit", () => {
             logo: "http://192.168.0.4:5589/logos/espn.png",
             stationId: "32645",
             gracenote: "32645",
+            guideId: "espn",
         });
         // "lane.3" is not a Gracenote ID.
         expect(list[1]).toEqual({ id: "fruit-lane-3", name: "Fruit Lane 3", number: "903", stationId: "lane.3" });
@@ -60,14 +62,22 @@ describe("mTuner audit", () => {
         const espn = rows.find((r) => r.channel.id === "espn")!;
         expect(espn.match).toBe("gracenote");
         expect(espn.fields).toEqual([
-            { field: "tuner", tuner: "espn", shell: "", state: "missing" },
-            { field: "number", tuner: "206", shell: "206", state: "same" },
-            { field: "icon", tuner: "http://192.168.0.4:5589/logos/espn.png", shell: "", state: "missing" },
-            { field: "gracenote", tuner: "32645", shell: "", state: "missing" },
+            { field: "tuner", tuner: "espn", shell: "", state: "missing", to: "shell" },
+            { field: "guideId", tuner: "espn", shell: "32645", state: "differs", to: "tuner" },
+            { field: "name", tuner: "ESPN", shell: "ESPN HD", state: "differs", to: "tuner" },
+            { field: "number", tuner: "206", shell: "206", state: "same", to: "tuner" },
+            {
+                field: "icon",
+                tuner: "http://192.168.0.4:5589/logos/espn.png",
+                shell: "",
+                state: "missing",
+                to: "shell",
+            },
+            { field: "gracenote", tuner: "32645", shell: "", state: "missing", to: "shell" },
         ]);
         const lane = rows.find((r) => r.channel.id === "fruit-lane-3")!;
         expect(lane.match).toBe("id");
-        expect(lane.fields.find((f) => f.field === "number")?.state).toBe("differs");
+        expect(lane.fields.find((f) => f.field === "number")).toMatchObject({ state: "differs", to: "tuner" });
         const love = rows.find((r) => r.channel.id === "love-nature")!;
         expect(love.shell).toBeUndefined();
         expect(love.sources).toEqual([{ lineup: "Philo", channel: "p1", label: "Philo / 5 Love Nature" }]);
@@ -84,7 +94,7 @@ describe("mTuner audit", () => {
                 update: [
                     { channel: "espn", fields: ["tuner", "icon"] },
                     { channel: "bbc-travel", fields: ["tuner"] },
-                    { channel: "fruit-lane-3", fields: ["number"] },
+                    { channel: "fruit-lane-3", fields: ["number", "tuner"] },
                 ],
                 create: ["love-nature", "espn"],
             },
@@ -95,7 +105,8 @@ describe("mTuner audit", () => {
         expect(espn.icon).toBe("http://192.168.0.4:5589/logos/espn.png");
         expect(espn.gracenote).toBeUndefined(); // not ticked
         expect(result.shells.find((s) => s.id === "124238")!.tuner).toBeUndefined();
-        expect(result.shells.find((s) => s.id === "lane.3")!.number).toBe("903");
+        // The shell has a number, so mTuner's doesn't replace it.
+        expect(result.shells.find((s) => s.id === "lane.3")).toMatchObject({ number: "1", tuner: "fruit-lane-3" });
         expect(result.skipped).toEqual(["BBC Travel (locked)", "ESPN (already has shell ESPN HD)"]);
         expect(result.created).toEqual(["Love Nature"]);
         expect(result.shells.at(-1)).toEqual({
@@ -111,6 +122,35 @@ describe("mTuner audit", () => {
         });
         // The original list is untouched.
         expect(shells[0]!.tuner).toBeUndefined();
+    });
+
+    it("corrects mTuner from the shells, ticked fields only", () => {
+        const picks = (channel: string) => ({ channel, fields: ["guideId", "name", "number", "icon"] as const });
+        const sent = tunerCorrections(channels, shells, [
+            { channel: "espn", fields: ["guideId"] },
+            { channel: "fruit-lane-3", fields: [...picks("").fields] },
+            { channel: "love-nature", fields: ["number"] }, // no shell
+        ]);
+        expect(sent).toEqual({
+            espn: { guideId: "32645" },
+            "fruit-lane-3": {
+                guideId: "lane.3",
+                name: "Lane 3",
+                channelNumber: 1,
+                logoUrl: "https://x/old.png",
+            },
+        });
+        // mTuner's numbers are whole.
+        const odd = [shell({ id: "lane.3", name: "Fruit Lane 3", number: "2.1" })];
+        expect(tunerCorrections(channels, odd, [{ channel: "fruit-lane-3", fields: ["number"] }])).toEqual({});
+        expect(auditTuner(channels, odd)[1]!.fields.find((f) => f.field === "number")!.blocked).toMatch(/whole/);
+    });
+
+    it("finds a shell by the guide ID mTuner sends", () => {
+        const [channel] = parseTunerM3u(
+            '#EXTINF:-1 channel-id="abc" tvg-id="some_shell" tvg-name="Abc",Abc\nhttp://x\n',
+        );
+        expect(auditTuner([channel!], [shell({ id: "some_shell", name: "Other" })])[0]!.match).toBe("id");
     });
 
     it("keeps the mTuner ID through shells.yml", () => {
@@ -177,5 +217,43 @@ describe("mTuner audit", () => {
         expect(auditTuner(channels, first.shells)[0]!.shell).toBeDefined();
         expect(auditTuner(channels, [])[0]!.shell).toBeUndefined();
         expect(applyTuner([], channels, { create: ["wine-watches-and-whiskey"] }).created).toHaveLength(1);
+    });
+});
+
+describe("corrections from mHub", () => {
+    const shells = [shell({ id: "one", name: "One", number: "1" }), shell({ id: "two", name: "Two", locked: true })];
+
+    it("sets the details of a shell and never its ID", () => {
+        const result = correctShells(shells, {
+            one: { name: "First", channelNumber: 10, logoUrl: "https://x/1.png", stationId: "90001", guideId: "new" },
+        });
+        expect(result.shells[0]).toMatchObject({
+            id: "one",
+            name: "First",
+            number: "10",
+            icon: "https://x/1.png",
+            gracenote: "90001",
+        });
+        expect(result.applied).toHaveLength(4);
+        expect(shells[0]!.name).toBe("One");
+    });
+
+    it("refuses locked and unknown shells, and empty or wrong values", () => {
+        const result = correctShells(shells, {
+            two: { name: "X" },
+            three: { name: "X" },
+            one: { name: "", channelNumber: "ten", logoUrl: "/logos/a.png", stationId: "lane.1" },
+        });
+        expect(result.applied).toEqual([]);
+        expect(result.refused.map((r) => [r.key, r.field])).toEqual([
+            ["two", "key"],
+            ["three", "key"],
+            ["one", "name"],
+            ["one", "channelNumber"],
+            ["one", "logoUrl"],
+            ["one", "stationId"],
+        ]);
+        expect(result.shells).toEqual(shells);
+        expect(() => correctShells(shells, undefined)).toThrow();
     });
 });
