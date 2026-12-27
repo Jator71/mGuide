@@ -180,6 +180,8 @@ function reachOf(id: string) {
 }
 
 function publicState() {
+    // With the channels shells use, as the builds download them.
+    const active = new Map(activeLineups(settings).map((l) => [l.id, l]));
     return {
         version: MGUIDE_VERSION,
         update: updateInfo(),
@@ -201,10 +203,10 @@ function publicState() {
                 lastError: state?.ok === false ? (state.error ?? "failed") : null,
                 health: lineupHealth(state) ?? null,
                 misses: state?.misses ?? 0,
-                nextDownload:
-                    lineup.enabled && lineup.selected.length
-                        ? new Date(lineupNextAt(lineup, settings, state)).toISOString()
-                        : null,
+                nextDownload: active.has(lineup.id)
+                    ? new Date(lineupNextAt(active.get(lineup.id)!, settings, state)).toISOString()
+                    : null,
+                missing: status.results.find((r) => r.id === lineup.id)?.missing ?? [],
                 channelsFetchedAt: cache?.fetchedAt ?? null,
                 total: cache?.channels.length ?? null,
                 ticked: cache ? cache.channels.filter((row) => isSelected(row, set)).length : lineup.selected.length,

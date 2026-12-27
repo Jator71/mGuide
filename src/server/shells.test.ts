@@ -231,6 +231,21 @@ describe("runGuide with shells", () => {
         expect(readFileSync(shellstore.shellsFile, "utf-8")).not.toContain("id:");
     });
 
+    it("says why a ticked channel has no data: dropped by the source, or not downloaded yet", async () => {
+        const shell = (channel: string) =>
+            `shells:\n  - id: witf\n    name: WITF\n    sources:\n      - lineup: Pluto\n        channel: "${channel}"\n`;
+        vi.stubGlobal("fetch", async () => new Response(guide("bbc", "BBC Adventure", 4)));
+        writeFileSync(shellstore.shellsFile, shell("other")); // ticked, but the source has only "bbc"
+        const first = await runner.runGuide(settings, {}, true, now);
+        expect(first.shells?.[0]?.sources[0]?.error).toBe(`"other" wasn't in that lineup's last download`);
+        expect(first.results[0]!.missing).toEqual(["other"]);
+
+        writeFileSync(shellstore.shellsFile, shell("33.1")); // added since that download
+        const second = await runner.runGuide(settings, first.lineups!, true, now, true);
+        expect(second.shells?.[0]?.sources[0]?.error).toMatch(/isn't downloaded yet/);
+        expect(second.results[0]!.missing).toEqual(["other"]);
+    });
+
     it("replaces source channels with the shell and falls back to the cached copy", async () => {
         writeFileSync(
             shellstore.shellsFile,

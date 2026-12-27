@@ -1068,6 +1068,7 @@
                     </div>
                     <div class="muted detail" style="font-size: 15px; margin-top: 6px; word-break: break-all"></div>
                     <div class="muted downloads" style="font-size: 15px; margin-top: 6px"></div>
+                    <div class="warn missing hidden" style="font-size: 15px; margin-top: 6px"></div>
                     <div class="row" style="margin-top: 10px">
                         <input class="search" placeholder="Filter by name, number, ID or key" size="34" />
                         <label style="flex-direction: row; display: flex; align-items: center; gap: 6px"
@@ -1115,6 +1116,8 @@
                 return data;
             }
             const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
+            // The server sends 1970 for "due right away".
+            const fmtNext = (iso) => (iso && Date.parse(iso) <= Date.now() ? "within a minute" : fmt(iso));
             let sourceLabel = { gracenote: "Gracenote", plex: "Plex", pluto: "Pluto TV" };
 
             let state = null;
@@ -1210,7 +1213,7 @@
                 $("#runNow").disabled = s.running;
                 $("#runCache").disabled = s.running;
                 $("#lastRun").textContent = `Last run: ${fmt(s.lastEnd || s.lastStart)}`;
-                $("#nextRun").textContent = s.running ? "Running now" : `Next run: ${fmt(s.nextRun)}`;
+                $("#nextRun").textContent = s.running ? "Running now" : `Next run: ${fmtNext(s.nextRun)}`;
                 $("#lastMsg").textContent = s.lastMessage || "";
                 $("#lastMsg").className = s.lastOk ? "ok" : "bad";
                 const errors = (s.results || []).filter((r) => r.error);
@@ -1489,7 +1492,7 @@
                                 `Refreshes every ${summary.refreshHours} h${next.refreshHours ? " (own setting)" : ""}`,
                             ];
                             if (summary.lastDownload) bits.push(`last download ${fmt(summary.lastDownload)}`);
-                            if (summary.nextDownload) bits.push(`next ${fmt(summary.nextDownload)}`);
+                            if (summary.nextDownload) bits.push(`next ${fmtNext(summary.nextDownload)}`);
                             if (summary.through) {
                                 const ahead = (iso) => ((Date.parse(iso) - Date.now()) / 86400e3).toFixed(1);
                                 let reach = `guide data through ${fmt(summary.through)} (${ahead(summary.through)} days`;
@@ -1506,6 +1509,12 @@
                             if (summary.lastError) bits.push(`last try failed: ${summary.lastError}`);
                             $(".downloads", root).textContent = bits.join(" · ");
                             $(".downloads", root).className = "downloads " + (summary.lastError ? "bad" : "muted");
+                            const missing = summary.missing || [];
+                            $(".missing", root).classList.toggle("hidden", !missing.length);
+                            $(".missing", root).textContent =
+                                `Ticked or used by a shell, but not in the last download: ${missing.slice(0, 20).join(", ")}` +
+                                (missing.length > 20 ? ` and ${missing.length - 20} more` : "") +
+                                ". The source may have dropped them. The list below is from when it was last loaded.";
                         }
                         const running = Boolean(state?.status?.running);
                         if (!running) refreshingLineup = null;
