@@ -91,10 +91,8 @@ new 3322 address, then stop the old `mxml` container.
 Open `http://<server-ip>:3322/` and:
 
 - **Schedule**: refresh every 1, 3, 6, 12 or 24 hours, and pull 1, 3, 7 or 14 days of guide data.
-- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Plex free channels, Pluto TV,
-  Stirr, LG Channels, TCL TV+, Xumo Play, Samsung TV Plus, Local Now, Rakuten TV, or any XMLTV URL.
-  Stirr and LG come from their own guide APIs. TCL, Xumo, Samsung, Local Now and Rakuten have no open guide API,
-  so they use XMLTV files that community projects publish and refresh daily (LG uses one as a fallback).
+- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Schedules Direct, or Custom, which is any
+  XMLTV URL or file (see [Links for custom lineups](#links-for-custom-lineups)).
 - **Lineups**: open one to see its channels (name, number, Gracenote ID, key/call sign) and tick
   the ones to include. Lineups with nothing ticked are skipped.
 - **Schedules Direct** (optional, needs a [paid account](https://www.schedulesdirect.org/)): pick it under
@@ -124,6 +122,29 @@ banners/16:9 stills. When a programme has no image in that shape, its usual imag
 Pluto and Plex send several shapes. For Gracenote the other shape is looked up on
 Gracenote's image server once per show and remembered in `data/cache/artwork.json`.
 FAST feeds (Stirr, LG, Samsung, …) usually have a single image, which is used as is.
+
+### Links for custom lineups
+
+Free streaming services used to be built in. To add one now, pick **Custom** under **Add a lineup** and paste its link.
+Community projects publish these files, so a link can change or stop.
+
+| Service | Link |
+| --- | --- |
+| Plex | `https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Plex/us.xml.gz` |
+| Pluto TV | `https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/PlutoTV/us.xml.gz` |
+| LG Channels | `https://raw.githubusercontent.com/BuddyChewChew/lg-playlist-generator/main/LG_Channels_EPG_output/LG_Channels_US.xml` |
+| TCL TV+ | `https://raw.githubusercontent.com/BuddyChewChew/tcl-playlist-generator/refs/heads/main/tcl_epg.xml` |
+| Xumo Play | `https://raw.githubusercontent.com/BuddyChewChew/xumo-playlist-generator/main/playlists/xumo_epg.xml.gz` |
+| Samsung TV Plus | `https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/us.xml.gz` |
+| Local Now | `https://raw.githubusercontent.com/BuddyChewChew/localnow-playlist-generator/refs/heads/main/epg.xml` |
+| Rakuten TV | `https://raw.githubusercontent.com/BuddyChewChew/RakutenTV/main/epg.xml` |
+
+Stirr has no XMLTV file that we know of. Lineups made while these services were built in go on working, Stirr's too.
+
+To replace such a lineup with a custom one, delete it first and give the new one exactly the same name, because shells
+find their lineups by name. Then tick its channels again. LG's guide is short, so set its refresh to every 3 hours.
+Channels that aren't in a shell get a new ID in `guide.xml` (`xmltv-…` instead of `xumo-…`, for example), so players
+have to be matched to them again.
 
 ### XML shells (one channel from several sources)
 
