@@ -46,6 +46,34 @@ describe("per-lineup refresh", () => {
         expect(runner.lineupNextAt(a!, settings, state)).toBe(Date.parse(fetchedAt) + 3600_000);
     });
 
+    it("knows which channels a download asked for, and which of them it didn't have", async () => {
+        const lineup = { ...settings.lineups[0]!, id: "gone", name: "Gone", selected: ["c1", "33.1", "WITFK"] };
+        const own = store.cleanSettings({ ...settings, lineups: [lineup] });
+        vi.stubGlobal("fetch", async () => new Response(xml("A1")));
+        clearFastCache();
+        const run = await runner.runGuide(own, {}, false, Date.UTC(2026, 11, 14, 3, 30));
+        clearFastCache();
+        expect(run.results[0]!.missing).toEqual(["33.1", "WITFK"]);
+
+        const state = run.lineups!["gone"];
+        expect(runner.askedFor(state, "33.1")).toBe(true);
+        expect(runner.askedFor(state, "8.1")).toBe(false);
+        expect(runner.askedFor(undefined, "8.1")).toBe(false);
+
+        // Names come from the channel list, and a tick saved as a name finds its channel by ID.
+        const row = (id: string, number: string, name: string) => ({
+            id,
+            name,
+            number,
+            gracenoteId: "",
+            key: id,
+            aliases: [name, number],
+        });
+        const data = { channels: [{ channelId: "xmltv-33.2", id: "33.2", events: [] }] } as never;
+        const rows = [row("33.1", "33.1", "WITF"), row("33.2", "33.2", "WITFK")];
+        expect(runner.missingChannels(lineup, data, state, rows)).toEqual(["c1", "33.1 WITF"]);
+    });
+
     it("says how to sign in when a Schedules Direct lineup has no account", async () => {
         const sd = { id: "s", name: "SD", source: "schedulesdirect", lineupId: "USA-NY1-X", selected: ["1"] };
         const result = await runner.runGuide(store.cleanSettings({ lineups: [sd] as never }), {});

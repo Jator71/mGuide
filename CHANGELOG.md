@@ -1,5 +1,14 @@
 # Changelog
 
+# mGuide v0.5.1 (2026-12-27)
+
+- Fix: a shell source said a channel "isn't ticked in that lineup" when it was ticked. A tick was never the reason,
+  because channels shells use are always downloaded. It now says that the channel wasn't in the lineup's last download,
+  or that it comes with the next one.
+- A lineup lists the channels you ticked, or a shell uses, that its last download didn't have. Before, a channel its
+  source had dropped still looked fine in the list.
+- Fix: a lineup's next download showed as 12/31/1969 when a shell used one of its unticked channels.
+
 # mGuide v0.5.0 (2026-12-26)
 
 - The mTuner audit now works both ways, and your shells go first. A field a shell doesn't have is still filled from

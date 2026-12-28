@@ -53,6 +53,8 @@ export interface LineupResult {
     padded?: string;
     /** Number of placeholder entries (channel-name-only titles or 12h+ blocks). */
     placeholders?: number;
+    /** Channels asked for (ticked, or used by a shell) that the last download didn't have: "33.1 WITF". */
+    missing?: string[];
 }
 
 /** Per-lineup refresh bookkeeping. */
@@ -270,6 +272,37 @@ export function lineupSignature(lineup: Lineup, settings: Settings): string {
         // Only part of the signature when set, so existing caches aren't all invalidated on upgrade.
         ...(settings.artwork && settings.artwork !== "auto" ? [settings.artwork] : []),
     ]);
+}
+
+/**
+ * Whether the lineup's last download asked for this channel. Channels ticked or used by a shell since then
+ * come with the next download.
+ */
+export function askedFor(state: LineupState | undefined, channel: string): boolean {
+    try {
+        const asked = (JSON.parse(state?.signature ?? "[]") as unknown[])[7]; // the channels in lineupSignature
+        const key = channel.trim().toLowerCase();
+        return Array.isArray(asked) && asked.some((c) => String(c).trim().toLowerCase() === key);
+    } catch {
+        return false;
+    }
+}
+
+/** Channels the last download asked for and didn't get, with the names the saved channel list has for them. */
+export function missingChannels(
+    lineup: Lineup,
+    data: GridApiResponse,
+    state: LineupState | undefined,
+    rows: ChannelRow[] = readChannelCache(lineup)?.channels ?? [],
+): string[] {
+    const missing = new Set<string>();
+    for (const wanted of lineup.selected) {
+        if (!askedFor(state, wanted) || findChannel(data, wanted)) continue;
+        const row = rows.find((r) => isSelected(r, new Set([wanted.trim().toLowerCase()])));
+        if (row && findChannel(data, row.id)) continue;
+        missing.add(row ? [row.number, row.name].filter(Boolean).join(" ") : wanted);
+    }
+    return [...missing];
 }
 
 /** The lineup's own cadence, or the global one. */
@@ -499,6 +532,11 @@ export async function runGuide(
         }
         nextStates[lineup.id] = state;
         if (data) {
+            const missing = missingChannels(lineup, data, state);
+            if (missing.length) {
+                results.at(-1)!.missing = missing;
+                console.warn(`${lineup.name}: its last download didn't have ${missing.join(", ")}`);
+            }
             // Shells see everything downloaded; the guide and per-lineup files only get ticked channels.
             const own = settings.lineups.find((l) => l.id === lineup.id) ?? lineup;
             const shown = tickedChannels(own, data);
@@ -513,7 +551,7 @@ export async function runGuide(
     const failed = results.filter((r) => r.error).length;
     if (merged.length > 0) {
         const { data: pooled, stats } = mergeListings(merged, "first");
-        const shells = await runShells(settings, lineupData, force && !only, now, cacheOnly);
+        const shells = await runShells(settings, lineupData, force && !only, now, cacheOnly, nextStates);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
         // Shells come first in the guide, in channel-number order (no number: after them, A to Z); the rest follow
         // in their usual number order.
@@ -570,6 +608,7 @@ export async function runShells(
     force: boolean,
     now: number,
     cacheOnly = false,
+    states: Record<string, LineupState> = {},
 ): Promise<{ channels: Channel[]; replaced: Set<string>; results: ShellResult[]; warnings: string[] } | undefined> {
     const loaded = loadShells();
     for (const w of loaded.warnings) console.warn(`shells.yml: ${w}`);
@@ -633,7 +672,11 @@ export async function runShells(
                 channel = findChannel(data, s.channel);
                 if (!lineup) error = `no lineup called "${s.lineup}"`;
                 else if (!data) error = "that lineup has no guide data (disabled, nothing ticked, or failed)";
-                else if (!channel) error = `"${s.channel}" isn't ticked in that lineup`;
+                else if (!channel)
+                    // Shell channels are downloaded ticked or not, so a tick is never the reason.
+                    error = askedFor(states[lineup.id], s.channel)
+                        ? `"${s.channel}" wasn't in that lineup's last download`
+                        : `"${s.channel}" isn't downloaded yet; it comes with that lineup's next download`;
                 if (channel) taken.push(channel.channelId);
             } else {
                 const key = s.url ? `url:${s.url}` : `file:${s.file}`;
