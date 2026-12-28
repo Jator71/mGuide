@@ -2,11 +2,11 @@
 
 # mGuide v0.6.0 (2026-12-28)
 
-- **Add a lineup** has two built-in sources, Gracenote and Schedules Direct. Everything else is **Custom**: any XMLTV
-  URL or file. The links for the services that used to be in the list are in the README, under "Links for custom
+- **Add a lineup** has three built-in sources: Gracenote, Schedules Direct and Stirr. Everything else is **Custom**: any
+  XMLTV URL or file. The links for the services that used to be in the list are in the README, under "Links for custom
   lineups".
-- Lineups you already have from Plex, Pluto TV, Stirr, LG Channels, TCL TV+, Xumo Play, Samsung TV Plus, Local Now or
-  Rakuten TV go on working as before, with their ticks and shells. So do settings files and YAML configs that use them.
+- Lineups you already have from Plex, Pluto TV, LG Channels, TCL TV+, Xumo Play, Samsung TV Plus, Local Now or Rakuten TV
+  go on working as before, with their ticks and shells. So do settings files and YAML configs that use them.
 
 # mGuide v0.5.1 (2026-12-27)
 

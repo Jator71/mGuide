@@ -91,8 +91,8 @@ new 3322 address, then stop the old `mxml` container.
 Open `http://<server-ip>:3322/` and:
 
 - **Schedule**: refresh every 1, 3, 6, 12 or 24 hours, and pull 1, 3, 7 or 14 days of guide data.
-- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Schedules Direct, or Custom, which is any
-  XMLTV URL or file (see [Links for custom lineups](#links-for-custom-lineups)).
+- **Add a lineup**: Gracenote (find the lineups for a ZIP and pick one), Schedules Direct,
+  Stirr (from its own guide API), or Custom, which is any XMLTV URL or file (see [Links for custom lineups](#links-for-custom-lineups)).
 - **Lineups**: open one to see its channels (name, number, Gracenote ID, key/call sign) and tick
   the ones to include. Lineups with nothing ticked are skipped.
 - **Schedules Direct** (optional, needs a [paid account](https://www.schedulesdirect.org/)): pick it under
@@ -125,7 +125,7 @@ FAST feeds (Stirr, LG, Samsung, …) usually have a single image, which is used 
 
 ### Links for custom lineups
 
-Free streaming services used to be built in. To add one now, pick **Custom** under **Add a lineup** and paste its link.
+Most free streaming services used to be built in. To add one now, pick **Custom** under **Add a lineup** and paste its link.
 Community projects publish these files, so a link can change or stop.
 
 | Service | Link |
@@ -139,7 +139,8 @@ Community projects publish these files, so a link can change or stop.
 | Local Now | `https://raw.githubusercontent.com/BuddyChewChew/localnow-playlist-generator/refs/heads/main/epg.xml` |
 | Rakuten TV | `https://raw.githubusercontent.com/BuddyChewChew/RakutenTV/main/epg.xml` |
 
-Stirr has no XMLTV file that we know of. Lineups made while these services were built in go on working, Stirr's too.
+Stirr is still built in, because it has no XMLTV file that we know of. Lineups made while the others were built in go
+on working.
 
 To replace such a lineup with a custom one, delete it first and give the new one exactly the same name, because shells
 find their lineups by name. Then tick its channels again. LG's guide is short, so set its refresh to every 3 hours.
