@@ -10,7 +10,7 @@ const store = await import("./store.js");
 const { clearFastCache } = await import("../fast.js");
 
 const xml = (title: string) => `<tv><channel id="c1"><display-name>One</display-name></channel>
-<programme start="20261214030000 +0000" stop="20261230040000 +0000" channel="c1"><title>${title}</title></programme></tv>`;
+<programme start="20261214030000 +0000" stop="20361230040000 +0000" channel="c1"><title>${title}</title></programme></tv>`;
 
 describe("per-lineup refresh", () => {
     beforeAll(() => store.ensureDirs());

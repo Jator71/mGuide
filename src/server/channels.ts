@@ -12,6 +12,7 @@ import { fetchFastChannels, isFastSource } from "../fast.js";
 import { fetchSdChannels } from "../schedulesdirect.js";
 import { requireSdAccount } from "./sdaccount.js";
 import { cacheDir, writeAtomic, type Lineup } from "./store.js";
+import { within } from "../timelimit.js";
 
 export interface ChannelRow {
     /** What the grid saves when the box is ticked. */
@@ -137,12 +138,38 @@ export function readChannelCache(lineup: Lineup): ChannelCache | undefined {
     }
 }
 
-export async function getChannels(lineup: Lineup, refresh = false): Promise<ChannelCache> {
+/** Downloads under way, so asking again for the same list waits for the first one instead of starting another. */
+const underWay = new Map<string, Promise<ChannelCache>>();
+
+/** How long a page waits for a channel list, in ms. */
+export const channelWaitMs = 30_000;
+
+/**
+ * The lineup's saved channel list, or a fresh one when there is none (or with `refresh`). Gives up waiting after
+ * `waitMs`; the download goes on, and its list is saved for the next time.
+ */
+export async function getChannels(lineup: Lineup, refresh = false, waitMs = channelWaitMs): Promise<ChannelCache> {
     const cached = refresh ? undefined : readChannelCache(lineup);
     if (cached) return cached;
-    const cache: ChannelCache = { fetchedAt: new Date().toISOString(), channels: await fetchChannelRows(lineup) };
-    writeAtomic(cachePath(lineup), JSON.stringify(cache));
-    return cache;
+    // The same lineup pointed at another source or area is another download.
+    const key = JSON.stringify({ ...lineup, name: "", enabled: true, selected: [] });
+    let download = underWay.get(key);
+    if (!download) {
+        download = (async () => {
+            const channels = await fetchChannelRows(lineup);
+            const cache: ChannelCache = { fetchedAt: new Date().toISOString(), channels };
+            writeAtomic(cachePath(lineup), JSON.stringify(cache));
+            return cache;
+        })().finally(() => underWay.delete(key));
+        // When nobody is waiting any more, a failure still has to be handled.
+        download.catch(() => undefined);
+        underWay.set(key, download);
+    }
+    return within(
+        download,
+        waitMs,
+        `${lineup.name} hasn't answered for ${Math.round(waitMs / 1000)} seconds. mGuide keeps trying; look again in a few minutes.`,
+    );
 }
 
 const norm = (value: string) => value.trim().toLowerCase();

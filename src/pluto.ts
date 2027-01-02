@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { pickArtwork, type Artwork } from "./artwork.js";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
+import { fetchInTime } from "./timelimit.js";
 
 export const plutoBootUrl = "https://boot.pluto.tv/v4/start";
 export const plutoGuideBaseUrl = "https://service-channels.clusters.pluto.tv/v2/guide";
@@ -65,7 +66,7 @@ const browserHeaders = {
 };
 
 async function getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
-    const response = await fetch(url, { headers: { ...browserHeaders, ...headers } });
+    const response = await fetchInTime(url, { headers: { ...browserHeaders, ...headers } });
     if (!response.ok) {
         const body = await response.text();
         throw new Error(

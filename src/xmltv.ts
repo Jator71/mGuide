@@ -4,6 +4,14 @@ import type { XmltvOptions } from "./config.js";
 // TF 10/2025 Add node.js module needed for helper function.
 import assert from "assert";
 
+/** Made once: creating one takes far longer than using it, and a guide has tens of thousands of programmes. */
+const nyFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+});
+
 export function escapeXml(unsafe: string): string {
     return unsafe
         .replace(/&/g, "&amp;")
@@ -100,6 +108,8 @@ function toDdProgid(rawId: string | undefined | null): string | null {
 // Helper to compare two objects.
 
 function isIdentical(obj1: Event, obj2: Event): boolean {
+    // Nearly every pair differs here already, and the full comparison is slow when it finds a difference.
+    if (obj1.startTime !== obj2.startTime) return false;
     try {
         assert.deepStrictEqual(obj1, obj2);
     } catch {
@@ -213,12 +223,6 @@ export function buildProgramsXml(data: GridApiResponse, optionOverrides: Partial
             if (event.program.releaseYear) {
                 xml += `    <date>${escapeXml(event.program.releaseYear)}</date>\n`;
             } else {
-                const nyFormatter = new Intl.DateTimeFormat("en-US", {
-                    timeZone: "America/New_York",
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                });
                 const parts = nyFormatter.formatToParts(new Date(event.startTime));
                 const year = parseInt(parts.find((p) => p.type === "year")?.value || "1970", 10);
                 const mm = parts.find((p) => p.type === "month")?.value || "01";
@@ -279,12 +283,6 @@ export function buildProgramsXml(data: GridApiResponse, optionOverrides: Partial
                     }
                 }
             } else if (!event.program.season && event.program.episode && !skipXmltvNs) {
-                const nyFormatter = new Intl.DateTimeFormat("en-US", {
-                    timeZone: "America/New_York",
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                });
                 const parts = nyFormatter.formatToParts(new Date(event.startTime));
                 const year = parseInt(parts.find((p) => p.type === "year")?.value || "1970", 10);
                 const episodeIdx = parseInt(event.program.episode, 10);
@@ -298,12 +296,6 @@ export function buildProgramsXml(data: GridApiResponse, optionOverrides: Partial
                 }
             } else if (!event.program.episode && event.program.id) {
                 // No season/episode — xmltv_ns based on MMDD (only if not movie/sports)
-                const nyFormatter = new Intl.DateTimeFormat("en-US", {
-                    timeZone: "America/New_York",
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                });
                 const parts = nyFormatter.formatToParts(new Date(event.startTime));
                 const year = parseInt(parts.find((p) => p.type === "year")?.value || "1970", 10);
                 const mm = parts.find((p) => p.type === "month")?.value || "01";

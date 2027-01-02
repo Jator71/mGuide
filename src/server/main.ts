@@ -16,7 +16,6 @@ import {
     listOutputFiles,
     loadStatus,
     mergedName,
-    runGuide,
     saveStatus,
     type RunStatus,
 } from "./runner.js";
@@ -34,6 +33,8 @@ import {
     type Settings,
 } from "./store.js";
 import { adminPage, faviconSvg, guidePage } from "./ui.js";
+import { compress } from "./compress.js";
+import { buildGuide } from "./buildprocess.js";
 import { guideWindow, loadGuide } from "./guidedata.js";
 import { MGUIDE_VERSION, updateInfo } from "./version.js";
 import { buildSuggestions, fillShellsFromM3u, loadM3uChannels, parseM3u, saveM3uChannels } from "./suggest.js";
@@ -70,6 +71,7 @@ import {
 } from "../schedulesdirect.js";
 import { deleteSdAccount, loadSdAccount, requireSdAccount, saveSdAccount } from "./sdaccount.js";
 import { clearFastCache, decodeBody, fetchBytes } from "../fast.js";
+import { fetchInTime } from "../timelimit.js";
 import {
     loadShells,
     mergeShellEdits,
@@ -107,6 +109,8 @@ for (const level of ["log", "warn", "error"] as const) {
 ensureDirs();
 let settings: Settings = loadSettings();
 let status: RunStatus = loadStatus();
+/** An uploaded guide was replaced since the last build, which may still have the old copy in memory. */
+let uploadReplaced = false;
 
 /** The earliest time any active lineup is due (its own cadence or the global one). */
 function nextRunAt(): Date {
@@ -124,14 +128,10 @@ async function startRun(force = false, cacheOnly = false, only?: string): Promis
     console.log(only ? `Guide run started (refreshing ${findLineup(only)?.name ?? only} only)` : `Guide run started`);
     void (async () => {
         try {
-            const result = await runGuide(settings, status.lineups ?? {}, force, Date.now(), cacheOnly, only);
+            const job = { settings, states: status.lineups ?? {}, force, cacheOnly, only, forget: uploadReplaced };
+            uploadReplaced = false;
+            const result = await buildGuide(job);
             status = { ...status, ...result, running: false };
-            // Parse the new merged file now so the guide page opens quickly.
-            try {
-                loadGuide(`${mergedName}.xml`);
-            } catch (error) {
-                console.warn("Could not pre-load the guide view:", error);
-            }
         } catch (error) {
             status = {
                 ...status,
@@ -188,7 +188,8 @@ function publicState() {
         settings,
         choices: { refreshHours: refreshChoices, days: dayChoices, artwork: artworkChoices },
         sources: sourceLabels,
-        status: { ...status, nextRun: nextRunAt().toISOString() },
+        // Without the shells' scores: they are large, this is asked for every 5 seconds, and /api/shells has them.
+        status: { ...status, shells: undefined, nextRun: nextRunAt().toISOString() },
         files: listOutputFiles(),
         mergedName,
         lineups: settings.lineups.map((lineup) => {
@@ -512,7 +513,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         let text = input.text ?? "";
         if (!text && input.url) {
             try {
-                const res = await fetch(input.url);
+                const res = await fetchInTime(input.url);
                 if (!res.ok) return fail(`Could not download the M3U: ${res.status} ${res.statusText}`, 502);
                 text = await res.text();
             } catch (error) {
@@ -564,6 +565,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         if (!where) {
             where = saveXmltvFile(fileName, xml);
             clearFastCache(); // a re-upload under the same name must not serve the old copy
+            uploadReplaced = true;
         }
         const fallbackName = fileName ? fileName.replace(/\.gz$/i, "").replace(/\.xml$/i, "") : "";
         const base = cleanLineup({ source: "xmltv", name: q.get("name") || fallbackName, url: where });
@@ -654,9 +656,17 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
         const refresh = url.searchParams.get("refresh") === "1";
         const rows: unknown[] = [];
         const errors: { lineup: string; error: string }[] = [];
-        for (const lineup of settings.lineups) {
-            try {
-                const cache = await getChannels(lineup, refresh);
+        // All at once, so one slow source doesn't hold up the others.
+        const lists = await Promise.allSettled(settings.lineups.map((lineup) => getChannels(lineup, refresh)));
+        for (const [i, lineup] of settings.lineups.entries()) {
+            const list = lists[i]!;
+            if (list.status === "rejected") {
+                const error: unknown = list.reason;
+                errors.push({ lineup: lineup.name, error: error instanceof Error ? error.message : String(error) });
+            }
+            // A list that couldn't be reloaded is still there as it was saved.
+            const cache = list.status === "fulfilled" ? list.value : readChannelCache(lineup);
+            if (cache) {
                 const set = selectionSet(lineup);
                 for (const row of cache.channels) {
                     const { aliases, ...rest } = row;
@@ -670,8 +680,6 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
                     });
                     void aliases;
                 }
-            } catch (error) {
-                errors.push({ lineup: lineup.name, error: error instanceof Error ? error.message : String(error) });
             }
         }
         return json({ channels: rows, errors });
@@ -789,7 +797,7 @@ const server = Bun.serve({
 
         if (url.pathname.startsWith("/api/")) {
             try {
-                return await handleApi(req, url);
+                return await compress(req, await handleApi(req, url));
             } catch (error) {
                 console.error("API error:", error);
                 return fail(error instanceof Error ? error.message : String(error), 500);
@@ -797,10 +805,10 @@ const server = Bun.serve({
         }
 
         if (url.pathname === "/" || url.pathname === "/index.html") {
-            return new Response(adminPage, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+            return compress(req, new Response(adminPage, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
         }
         if (url.pathname === "/guide" || url.pathname === "/guide/") {
-            return new Response(guidePage, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+            return compress(req, new Response(guidePage, { headers: { "Content-Type": "text/html; charset=utf-8" } }));
         }
         return new Response("Not found", { status: 404 });
     },

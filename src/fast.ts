@@ -14,6 +14,7 @@ import { gunzipSync, inflateSync } from "node:zlib";
 import type { ListingConfig } from "./config.js";
 import type { Channel, Event, GridApiResponse } from "./tvlistings.js";
 import { parseGuide, unescapeXml, type GuideProgramme } from "./xmltvparse.js";
+import { fetchInTime } from "./timelimit.js";
 
 const browserUA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -99,7 +100,7 @@ export function clearFastCache(): void {
 }
 
 export async function fetchBytes(url: string, headers: Record<string, string> = {}): Promise<Uint8Array> {
-    const response = await fetch(url, { headers: { "User-Agent": browserUA, ...headers } });
+    const response = await fetchInTime(url, { headers: { "User-Agent": browserUA, ...headers } });
     if (!response.ok) {
         const body = await response.text().catch(() => "");
         throw new Error(`${url}: ${response.status} ${response.statusText} - ${body.substring(0, 200)}`);
