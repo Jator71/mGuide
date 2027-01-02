@@ -410,6 +410,8 @@ export async function runGuide(
     cacheOnly = false,
     /** Download only this lineup (by ID), now; the others use their saved downloads. */
     only?: string,
+    /** Saves new shell IDs; the build process leaves that to the server, so only one of them writes shells.yml. */
+    saveIds: typeof saveShellIds = saveShellIds,
 ): Promise<Omit<RunStatus, "running" | "lastStart">> {
     const results: LineupResult[] = [];
     const merged: MergeListingInput[] = [];
@@ -551,7 +553,7 @@ export async function runGuide(
     const failed = results.filter((r) => r.error).length;
     if (merged.length > 0) {
         const { data: pooled, stats } = mergeListings(merged, "first");
-        const shells = await runShells(settings, lineupData, force && !only, now, cacheOnly, nextStates);
+        const shells = await runShells(settings, lineupData, force && !only, now, cacheOnly, nextStates, saveIds);
         const data = shells ? applyShells(pooled, shells.channels, shells.replaced) : pooled;
         // Shells come first in the guide, in channel-number order (no number: after them, A to Z); the rest follow
         // in their usual number order.
@@ -609,6 +611,7 @@ export async function runShells(
     now: number,
     cacheOnly = false,
     states: Record<string, LineupState> = {},
+    saveIds: typeof saveShellIds = saveShellIds,
 ): Promise<{ channels: Channel[]; replaced: Set<string>; results: ShellResult[]; warnings: string[] } | undefined> {
     const loaded = loadShells();
     for (const w of loaded.warnings) console.warn(`shells.yml: ${w}`);
@@ -636,7 +639,7 @@ export async function runShells(
     };
     const ready = assigned.filter((a) => loaded.shells.find((s) => s.id === a.id)?.sources.every(resolves));
     if (ready.length > 0) {
-        saveShellIds(ready);
+        saveIds(ready);
         console.log(`New shell IDs saved: ${ready.map((a) => `${a.name} = ${a.id}`).join(", ")}`);
     }
     const waiting = assigned.filter((a) => !ready.includes(a));

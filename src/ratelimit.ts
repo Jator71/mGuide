@@ -2,6 +2,7 @@
  * Polite fetching for guide APIs that rate-limit (Plex's EPG, Gracenote): requests to one host are spaced out,
  * and a 429 pauses every request to that host (honouring Retry-After) before retrying.
  */
+import { fetchInTime } from "./timelimit.js";
 
 interface Gate {
     /** Earliest time the next request may start. */
@@ -58,7 +59,7 @@ export async function fetchWithBackoff(
         gate.nextAt = Math.max(gate.nextAt, Date.now()) + spacingMs;
         if (wait > 0) await sleep(wait);
 
-        const response = await fetch(url, init);
+        const response = await fetchInTime(url, init);
         const limited = response.status === 429 || response.status === 503;
         if (!limited || attempt >= retries) return response;
 

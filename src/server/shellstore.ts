@@ -5,7 +5,7 @@
  * doesn't have one yet, so the ID stays the same from then on even if the name or Gracenote ID changes later.
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isMap, isSeq, parseDocument, stringify } from "yaml";
 import { decodeBody, fetchBytes, toEvent } from "../fast.js";
@@ -99,10 +99,18 @@ export function parseShells(text: string): LoadedShells {
     return { shells, missingIds, warnings };
 }
 
+/** The last reading of shells.yml: parsing hundreds of shells is slow, and the admin page asks every 5 seconds. */
+let lastRead: { key: string; loaded: LoadedShells } | undefined;
+
 export function loadShells(): LoadedShells {
     if (!existsSync(shellsFile)) return { shells: [], missingIds: [], warnings: [] };
     try {
-        return parseShells(readFileSync(shellsFile, "utf-8"));
+        // mGuide replaces the file when it saves, so the inode changes even within one tick of the clock.
+        const { ino, mtimeMs, size } = statSync(shellsFile);
+        const key = `${ino}:${mtimeMs}:${size}`;
+        if (lastRead?.key !== key) lastRead = { key, loaded: parseShells(readFileSync(shellsFile, "utf-8")) };
+        // Callers change what they get (IDs, filled numbers), so each gets a copy.
+        return structuredClone(lastRead.loaded);
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { shells: [], missingIds: [], warnings: [`could not read ${shellsFile}: ${message}`] };

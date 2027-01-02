@@ -1,5 +1,16 @@
 # Changelog
 
+# mGuide v0.6.1 (2027-01-02)
+
+- The admin page loads much faster over a slow connection, such as a VPN: what it loads is now compressed to about a
+  tenth, and what it asks for every 5 seconds is much smaller.
+- Fix: pages stopped responding while a guide was being built. Builds now run in a process of their own, and take much
+  less time.
+- Opening a shell, a lineup or the list of all channels is faster with thousands of channels. Long lists show the rest as
+  you scroll, and a shell source's channel list is filled in when you open it.
+- A source that doesn't answer can't hold up the page any more: after 30 seconds the page says so and goes on, and
+  **All channels** shows the other lineups, and that one's saved list if it has one. Downloads stop after 3 minutes.
+
 # mGuide v0.6.0 (2026-12-28)
 
 - **Add a lineup** has three built-in sources: Gracenote, Schedules Direct and Stirr. Everything else is **Custom**: any
@@ -111,7 +122,7 @@
 - LG Channels: the request to LG's own guide API now sends the same headers as LG's web player (Origin, Referer,
   device type), so LG is less likely to turn it away. The log says whether the channels came from LG's API or a copy.
 - If LG's API fails, mGuide tries the BuddyChewChew community copy, then their newer fast-channels copy. That copy's
-  "LG_" ID prefix is removed so ticked channels and shells keep matching.
+  "LG\_" ID prefix is removed so ticked channels and shells keep matching.
 - A new LG Channels lineup refreshes every 3 hours (LG's guide only reaches about 8 hours ahead). Existing lineups
   keep their setting; change it in the lineup's refresh box.
 
@@ -120,8 +131,8 @@
 - mXML is now **mGuide** (GitHub repo Jator71/mGuide). New wordmark logos in branding/ (same TV icon).
 - The web admin and the guide files (/xmltv/...) now use port **3322** (was 7171), the only port mGuide opens. Docker: `3322:3322`, service and
   container `mguide`, image `mguide:local`.
-- Exports are named mguide-settings-*.json / mguide-shells-*.yml. Settings and shells exported from mXML still import.
-- Theme and folded-section choices are stored under new browser keys (mguide-*), so set them once again.
+- Exports are named mguide-settings-_.json / mguide-shells-_.yml. Settings and shells exported from mXML still import.
+- Theme and folded-section choices are stored under new browser keys (mguide-\*), so set them once again.
 
 # mXML v0.1.25 (2026-12-18)
 

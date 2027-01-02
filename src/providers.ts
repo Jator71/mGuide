@@ -6,6 +6,7 @@
  * grid API expects, which is not always what zap2xml would derive from a
  * lineup ID string (streaming lineups in particular).
  */
+import { fetchInTime } from "./timelimit.js";
 
 export interface Provider {
     type: string;
@@ -48,7 +49,7 @@ export function buildProvidersUrl(options: ProviderLookupOptions): string {
 
 export async function fetchProviders(options: ProviderLookupOptions): Promise<Provider[]> {
     const url = buildProvidersUrl(options);
-    const response = await fetch(url, {
+    const response = await fetchInTime(url, {
         headers: {
             "User-Agent": options.userAgent || "",
             Accept: "application/json",

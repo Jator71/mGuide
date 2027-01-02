@@ -537,6 +537,10 @@
             .shell-src td select {
                 max-width: 260px;
             }
+            /* As wide before its channels are filled in as after. */
+            .shell-src td select.channel {
+                width: 260px;
+            }
             .shell-src td.num input {
                 width: 70px;
             }
@@ -572,8 +576,8 @@
                         <strong id="updateTitle">Update available</strong>
                         <p class="muted" id="updateText"></p>
                         <p>
-                            In Portainer, open the mguide stack's <b>Editor</b>, click <b>Update the stack</b> and turn on
-                            <b>Re-pull image and redeploy</b>. A new version can take about 15 minutes to get there.
+                            In Portainer, open the mguide stack's <b>Editor</b>, click <b>Update the stack</b> and turn
+                            on <b>Re-pull image and redeploy</b>. A new version can take about 15 minutes to get there.
                         </p>
                         <p>Without Portainer, run this in mGuide's folder on the server:</p>
                         <pre>git pull &amp;&amp; docker compose up -d --build</pre>
@@ -959,7 +963,9 @@
                     you; replacing a value is up to you. Locked shells are never changed.
                 </div>
                 <div class="row" style="margin-top: 10px">
-                    <label>mTuner address <input id="tunerUrl" size="34" placeholder="http://192.168.0.4:5589" /></label>
+                    <label
+                        >mTuner address <input id="tunerUrl" size="34" placeholder="http://192.168.0.4:5589"
+                    /></label>
                     <button id="tunerSave" style="align-self: end">Save</button>
                     <button class="primary" id="tunerRun" style="align-self: end">Run audit</button>
                     <label
@@ -1106,6 +1112,27 @@
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || res.statusText);
                 return data;
+            }
+            // Shows a long list a part at a time: thousands of table rows at once take seconds to lay out. The rest
+            // follows while scrolling. Drawing again keeps the place.
+            function showRows(tbody, rows, makeRow) {
+                const box = tbody.closest(".tablewrap");
+                const top = box.scrollTop;
+                let shown = 0;
+                const fill = () => {
+                    while (shown < rows.length && box.scrollHeight < box.scrollTop + box.clientHeight + 800) add();
+                };
+                const add = () => {
+                    const frag = document.createDocumentFragment();
+                    for (const r of rows.slice(shown, shown + 100)) frag.append(makeRow(r));
+                    shown += 100;
+                    tbody.append(frag);
+                };
+                tbody.replaceChildren();
+                add();
+                while (shown < rows.length && box.scrollHeight < top + box.clientHeight) add();
+                box.scrollTop = top;
+                box.onscroll = fill;
             }
             const fmt = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
             // The server sends 1970 for "due right away".
@@ -1325,8 +1352,7 @@
 
                 function draw() {
                     if (!rows) return;
-                    const frag = document.createDocumentFragment();
-                    for (const r of visibleRows()) {
+                    showRows(tbody, visibleRows(), (r) => {
                         const box = el("input", { type: "checkbox", checked: r.selected });
                         box.addEventListener("change", () => {
                             r.selected = box.checked;
@@ -1354,9 +1380,8 @@
                                 box.dispatchEvent(new Event("change"));
                             }
                         });
-                        frag.append(tr);
-                    }
-                    tbody.replaceChildren(frag);
+                        return tr;
+                    });
                     updateCount();
                 }
 
@@ -1577,8 +1602,7 @@
                     "hidden",
                     Boolean($("#masterSearch").value.trim() || $("#masterOnly").checked),
                 );
-                const frag = document.createDocumentFragment();
-                for (const r of masterVisible()) {
+                showRows($("#masterBody"), masterVisible(), (r) => {
                     const box = el("input", { type: "checkbox", checked: r.selected });
                     box.addEventListener("change", () => {
                         r.selected = box.checked;
@@ -1610,9 +1634,8 @@
                             box.dispatchEvent(new Event("change"));
                         }
                     });
-                    frag.append(tr);
-                }
-                $("#masterBody").replaceChildren(frag);
+                    return tr;
+                });
                 masterCount();
             }
             async function masterLoad(refresh = false) {
@@ -1794,7 +1817,10 @@
                                   );
                               }),
                           ])
-                        : el("span", { className: "muted", textContent: "No lineups in your account yet. Find yours below." }),
+                        : el("span", {
+                              className: "muted",
+                              textContent: "No lineups in your account yet. Find yours below.",
+                          }),
                 );
             }
             async function sdAddLineup(l) {
@@ -1826,7 +1852,8 @@
             );
             $("#sdSignOut").addEventListener("click", () =>
                 sdRun("Signing out…", async () => {
-                    if (!confirm("Sign out? Schedules Direct lineups in mGuide stop updating until you sign in.")) return;
+                    if (!confirm("Sign out? Schedules Direct lineups in mGuide stop updating until you sign in."))
+                        return;
                     $("#sdFound").replaceChildren();
                     renderSd(await api("schedulesdirect", { method: "DELETE" }));
                 }),
@@ -2463,7 +2490,11 @@
             // A shell's logo: type a URL, upload a picture, or pick one found by name in iptv-org's list. Each just
             // fills the Logo URL box; it is kept when the shells are saved.
             function logoTools(shell, icon, locked) {
-                const preview = el("img", { className: "logo-now", alt: "Current logo", referrerPolicy: "no-referrer" });
+                const preview = el("img", {
+                    className: "logo-now",
+                    alt: "Current logo",
+                    referrerPolicy: "no-referrer",
+                });
                 preview.addEventListener("error", () => (preview.hidden = true));
                 preview.addEventListener("load", () => (preview.hidden = false));
                 const showPreview = () => {
@@ -2651,7 +2682,7 @@
                             changed();
                         });
                     } else {
-                        channel = el("select", { disabled: locked });
+                        channel = el("select", { className: "channel", disabled: locked });
                         channel.append(el("option", { value: "", textContent: "pick a channel…" }));
                         const key = (src.channel || "").trim().toLowerCase();
                         // An empty key must not match: that showed a channel as picked while none was saved.
@@ -2672,18 +2703,27 @@
                             return (r.number ? r.number + " " : "") + r.name + tag;
                         };
                         const option = (r) => el("option", { value: r.id, textContent: label(r) });
-                        const ticked = rows.filter((r) => r.ticked);
-                        const other = rows.filter((r) => !r.ticked);
-                        if (ticked.length)
-                            channel.append(el("optgroup", { label: "Ticked in this lineup" }, ...ticked.map(option)));
-                        if (other.length)
+                        // Only the picked channel at first. The others, often thousands, are filled in when the list
+                        // is about to open: building them for every source made opening a shell slow.
+                        const picked = hit ? option(hit) : "";
+                        channel.append(picked);
+                        const fill = () => {
+                            channel.removeEventListener("pointerdown", fill);
+                            channel.removeEventListener("focus", fill);
+                            const value = channel.value;
+                            const group = (label, list) =>
+                                list.length ? el("optgroup", { label }, ...list.map(option)) : "";
+                            const ticked = rows.filter((r) => r.ticked);
+                            const other = rows.filter((r) => !r.ticked);
+                            if (hit) picked.remove();
                             channel.append(
-                                el(
-                                    "optgroup",
-                                    { label: "Not ticked (downloaded just for this shell)" },
-                                    ...other.map(option),
-                                ),
+                                group("Ticked in this lineup", ticked),
+                                group("Not ticked (downloaded just for this shell)", other),
                             );
+                            channel.value = value;
+                        };
+                        channel.addEventListener("pointerdown", fill);
+                        channel.addEventListener("focus", fill);
                         if (src.channel && !hit)
                             channel.append(
                                 el("option", { value: src.channel, textContent: `${src.channel} (not in list)` }),
@@ -2861,7 +2901,14 @@
 
             // ---------- mTuner audit ----------
             const tunerUi = { rows: [], picks: new Map(), creates: new Set() };
-            const tunerFieldLabel = { tuner: "mTuner ID", number: "Number", icon: "Logo", gracenote: "Gracenote ID", guideId: "Guide ID (tvg-id)", name: "Name" };
+            const tunerFieldLabel = {
+                tuner: "mTuner ID",
+                number: "Number",
+                icon: "Logo",
+                gracenote: "Gracenote ID",
+                guideId: "Guide ID (tvg-id)",
+                name: "Name",
+            };
             // mHub corrects mTuner when it is in use, so those rows have nothing to tick.
             const tunerOpen = (row) =>
                 row.fields.filter((f) => f.state !== "same" && !(f.to === "tuner" && state?.settings?.mhub));
@@ -2886,8 +2933,7 @@
                 for (const row of tunerUi.rows)
                     if (row.shell)
                         for (const f of tunerOpen(row))
-                            if (tunerCan(row, f))
-                                tunerUi.picks.set(tunerPickKey(row, f.field), f.state === "missing");
+                            if (tunerCan(row, f)) tunerUi.picks.set(tunerPickKey(row, f.field), f.state === "missing");
                 $("#tunerResults").classList.remove("hidden");
                 const noShell = tunerUi.rows.filter((r) => !r.shell).length;
                 const todo = tunerUi.rows.filter((r) => r.shell && tunerOpen(r).length).length;
@@ -2928,7 +2974,13 @@
                 !value
                     ? el("em", { className: "muted", textContent: "(empty)" })
                     : field === "icon"
-                      ? el("img", { src: value, alt: "", title: value, referrerPolicy: "no-referrer", style: "height: 24px; vertical-align: middle" })
+                      ? el("img", {
+                            src: value,
+                            alt: "",
+                            title: value,
+                            referrerPolicy: "no-referrer",
+                            style: "height: 24px; vertical-align: middle",
+                        })
                       : el("code", { textContent: value });
             function drawTuner() {
                 const body = $("#tunerBody");
@@ -3027,13 +3079,23 @@
                                             style: "flex-direction: row; display: flex; align-items: center; gap: 6px; flex-wrap: wrap",
                                         },
                                         box,
-                                        el("span", { className: "pill", textContent: f.to === "tuner" ? "mTuner" : "shell" }),
+                                        el("span", {
+                                            className: "pill",
+                                            textContent: f.to === "tuner" ? "mTuner" : "shell",
+                                        }),
                                         ` ${f.state === "missing" ? "Fill" : "Replace"} ${tunerFieldLabel[f.field]}: `,
                                         tunerValue(f.field, f.to === "tuner" ? f.tuner : f.shell),
                                         " → ",
                                         tunerValue(f.field, f.to === "tuner" ? f.shell : f.tuner),
-                                        f.blocked ? el("span", { className: "muted", textContent: ` not possible: ${f.blocked}` }) : "",
-                                        f.lookedUp ? el("span", { className: "muted", textContent: " from iptv-org" }) : "",
+                                        f.blocked
+                                            ? el("span", {
+                                                  className: "muted",
+                                                  textContent: ` not possible: ${f.blocked}`,
+                                              })
+                                            : "",
+                                        f.lookedUp
+                                            ? el("span", { className: "muted", textContent: " from iptv-org" })
+                                            : "",
                                     ),
                                 );
                             }
@@ -3084,9 +3146,7 @@
                     const address = $("#tunerUrl").value.trim();
                     if (address !== (state?.settings?.tunerUrl || ""))
                         renderState(await api("settings", { method: "PUT", body: { tunerUrl: address } }));
-                    const data = await api(
-                        "tuner/audit?refresh=1" + ($("#tunerLogos").checked ? "&logos=1" : ""),
-                    );
+                    const data = await api("tuner/audit?refresh=1" + ($("#tunerLogos").checked ? "&logos=1" : ""));
                     setTunerData(data);
                     tunerStatus(data.logoError || "", data.logoError ? "warn" : "muted");
                 } catch (err) {
@@ -3116,7 +3176,10 @@
                     return;
                 }
                 try {
-                    const data = await api("tuner/apply", { method: "POST", body: { update, correct, create, logos: tunerUi.logos } });
+                    const data = await api("tuner/apply", {
+                        method: "POST",
+                        body: { update, correct, create, logos: tunerUi.logos },
+                    });
                     setTunerData(data);
                     if (data.shellsData) setShellData(data.shellsData);
                     const a = data.applied;
@@ -3355,7 +3418,18 @@
             });
             refreshState().then(refreshShellScores);
             loadShells();
-            setInterval(() => refreshState().then(refreshShellScores), 5000);
+            // Never a second question while one is open: over a slow connection they would pile up.
+            let asking = false;
+            setInterval(async () => {
+                if (asking) return;
+                asking = true;
+                try {
+                    await refreshState();
+                    await refreshShellScores();
+                } finally {
+                    asking = false;
+                }
+            }, 5000);
             $("#themeSwitch").addEventListener("click", () => {
                 const root = document.documentElement;
                 const next = root.classList.contains("dark") ? "light" : "dark";
